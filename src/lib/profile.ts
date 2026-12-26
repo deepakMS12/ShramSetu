@@ -3,6 +3,7 @@
 // names, change them here only: the profile page and the first-login dialog both go through this file.
 import { patch, post, upload } from '@/lib/api';
 import type { User } from '@/lib/types';
+import { isEmail, isMobile, mobileDigits } from '@/lib/validate';
 
 export interface ProfileFields { name: string; email: string; phone: string }
 
@@ -10,24 +11,17 @@ export const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 export const PHOTO_MAX_BYTES = 2 * 1024 * 1024;
 export const PASSWORD_MIN = 8;
 
-const isEmail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s);
-/** Ten-digit Indian mobile, with or without +91. */
-const phoneDigits = (s: string) => {
-  const d = s.replace(/\D/g, '');
-  return d.length === 12 && d.startsWith('91') ? d.slice(2) : d;
-};
-
 export const profileFieldsOf = (u: User | null): ProfileFields => ({
   name: u?.name ?? '',
   email: u?.email ?? '',
-  phone: u?.phone ? phoneDigits(u.phone) : '',
+  phone: u?.phone ? mobileDigits(u.phone) : '',
 });
 
 export function profileErrors(f: ProfileFields) {
   const e: Partial<Record<keyof ProfileFields, string>> = {};
   if (f.name.trim().length < 2) e.name = 'Enter your full name.';
   if (f.email.trim() && !isEmail(f.email.trim())) e.email = 'Enter a valid email address.';
-  if (f.phone && !/^[6-9]\d{9}$/.test(phoneDigits(f.phone))) e.phone = 'Enter a 10-digit mobile number.';
+  if (f.phone && !isMobile(f.phone)) e.phone = 'Enter a 10-digit mobile number.';
   return e;
 }
 
@@ -35,7 +29,7 @@ export function profileErrors(f: ProfileFields) {
 export function saveProfile(f: ProfileFields) {
   const body: Record<string, string> = { name: f.name.trim() };
   if (f.email.trim()) body.email = f.email.trim().toLowerCase();
-  if (f.phone) body.phone = `+91${phoneDigits(f.phone)}`;
+  if (f.phone) body.phone = `+91${mobileDigits(f.phone)}`;
   return patch<User>('/auth/me', body);
 }
 

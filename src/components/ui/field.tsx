@@ -8,10 +8,12 @@ interface FieldProps {
   hint?: ReactNode;
   optional?: boolean;
   className?: string;
+  /** Keeps a line free for the error, so the fields below do not move when it appears. */
+  reserve?: boolean;
 }
 
 /** Label, control, and error or hint text, wired up for screen readers. */
-export function Field({ label, children, error, hint, optional, className }: FieldProps) {
+export function Field({ label, children, error, hint, optional, className, reserve }: FieldProps) {
   const id = useId();
   const msgId = `${id}-msg`;
   const control = isValidElement(children)
@@ -26,8 +28,8 @@ export function Field({ label, children, error, hint, optional, className }: Fie
         {optional && <span className="text-xs font-normal text-muted-foreground">(optional)</span>}
       </label>
       {control}
-      {(error || hint) && (
-        <p id={msgId} className={cn('text-xs', error ? 'text-negative' : 'text-muted-foreground')}>{error || hint}</p>
+      {(error || hint || reserve) && (
+        <p id={msgId} className={cn('min-h-4 text-xs', error ? 'text-negative' : 'text-muted-foreground')}>{error || hint}</p>
       )}
     </div>
   );

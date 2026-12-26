@@ -6,7 +6,7 @@ import { Card, CardBody, CardHeader, CardTitle, CardDescription } from './ui/car
 import { Button } from './ui/button';
 import { Badge } from './ui/badge';
 import { Avatar } from './ui/avatar';
-import { Dialog } from './ui/dialog';
+import { Dialog, DialogCancel, changed } from './ui/dialog';
 import { Confirm } from './ui/confirm';
 import { Field } from './ui/field';
 import { Input, Select } from './ui/input';
@@ -15,24 +15,32 @@ import { EmptyState } from './states';
 import { Icon } from './icons';
 import { useAction } from '@/app/queries';
 import { del, patch, post, put } from '@/lib/api';
+import { fullAddress, plural } from '@/lib/format';
+import { cityError, emailError, mobileError, nameError, nameTaken, pincodeError, trimmed, wordsError } from '@/lib/validate';
 import type { Branch, Team, TeamInvite, TeamMember, TeamRole } from '@/lib/types';
 
 // ---------- branches ----------
 
 type BranchForm = { name: string; city: string; address: string; pincode: string };
 const emptyBranch: BranchForm = { name: '', city: '', address: '', pincode: '' };
+const branchFormOf = (b: Branch): BranchForm => ({ name: b.name, city: b.city, address: b.address, pincode: b.pincode || '' });
 
 export function BranchesPanel({ base, branches, refresh, canEdit = true }: { base: string; branches: Branch[]; refresh: QueryKey[]; canEdit?: boolean }) {
   const [editing, setEditing] = useState<Branch | 'new' | null>(null);
   const [form, setForm] = useState<BranchForm>(emptyBranch);
   const [removing, setRemoving] = useState<Branch | null>(null);
-  const save = useAction((f: BranchForm) => (editing && editing !== 'new' ? put(`${base}/branches/${editing.id}`, f) : post(`${base}/branches`, f)), {
+  const save = useAction((f: BranchForm) => (editing && editing !== 'new' ? put(`${base}/branches/${editing.id}`, trimmed(f)) : post(`${base}/branches`, trimmed(f))), {
     success: editing === 'new' ? 'Branch added.' : 'Branch saved.', invalidate: refresh,
   });
   const remove = useAction((b: Branch) => del(`${base}/branches/${b.id}`), { success: 'Branch removed.', invalidate: refresh });
-  const open = (b: Branch | 'new') => { setEditing(b); setForm(b === 'new' ? emptyBranch : { name: b.name, city: b.city, address: b.address, pincode: b.pincode || '' }); };
+  const open = (b: Branch | 'new') => { setEditing(b); setForm(b === 'new' ? emptyBranch : branchFormOf(b)); };
   const set = (k: keyof BranchForm) => (e: React.ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
-  const pinBad = form.pincode !== '' && !/^[1-9]\d{5}$/.test(form.pincode);
+  const taken = nameTaken(form.name, branches, (b) => b.name, editing && editing !== 'new' ? editing.id : undefined);
+  const err = {
+    name: nameError(form.name, 'branch name') ?? (taken ? 'This company already has a branch with this name.' : undefined),
+    city: cityError(form.city, false),
+    pincode: pincodeError(form.pincode),
+  };
 
   return (
     <Card>
@@ -48,11 +56,11 @@ export function BranchesPanel({ base, branches, refresh, canEdit = true }: { bas
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary"><Icon name={b.isHead ? 'Apartment' : 'Store'} /></span>
                 <div className="min-w-0 flex-1">
                   <p className="flex items-center gap-2 font-medium">{b.name}{b.isHead && <Badge tone="primary">Head office</Badge>}</p>
-                  <p className="truncate text-sm text-muted-foreground">{[b.address, b.city, b.pincode].filter(Boolean).join(', ') || 'No address'}</p>
+                  <p className="truncate text-sm text-muted-foreground">{fullAddress(b) || 'No address'}</p>
                 </div>
                 <div className="hidden shrink-0 gap-4 text-xs text-muted-foreground sm:flex">
-                  <span><b className="text-foreground">{b.memberCount ?? 0}</b> people</span>
-                  <span><b className="text-foreground">{b.activeJobs ?? 0}</b> live jobs</span>
+                  <span><b className="text-foreground">{b.memberCount ?? 0}</b> {plural(b.memberCount, 'person', 'people')}</span>
+                  <span><b className="text-foreground">{b.activeJobs ?? 0}</b> {plural(b.activeJobs, 'live job')}</span>
                 </div>
                 {canEdit && <Menu items={[
                   { label: 'Edit', icon: 'Edit', onSelect: () => open(b) },
@@ -64,14 +72,14 @@ export function BranchesPanel({ base, branches, refresh, canEdit = true }: { bas
         )}
       </CardBody>
 
-      <Dialog open={Boolean(editing)} onOpenChange={(o) => !o && setEditing(null)} title={editing === 'new' ? 'Add branch' : 'Edit branch'}
-        footer={<><Button variant="ghost" onClick={() => setEditing(null)}>Cancel</Button>
-          <Button loading={save.isPending} disabled={form.name.trim().length < 2 || pinBad} onClick={() => save.mutate(form, { onSuccess: () => setEditing(null) })}>Save</Button></>}>
+      <Dialog open={Boolean(editing)} onOpenChange={(o) => !o && setEditing(null)} dirty={changed(form, editing && editing !== 'new' ? branchFormOf(editing) : emptyBranch)} title={editing === 'new' ? 'Add branch' : 'Edit branch'}
+        footer={<><DialogCancel />
+          <Button loading={save.isPending} disabled={Object.values(err).some(Boolean)} onClick={() => save.mutate(form, { onSuccess: () => setEditing(null) })}>Save</Button></>}>
         <div className="space-y-4">
-          <Field label="Branch name"><Input value={form.name} onChange={set('name')} placeholder="e.g. Noida site" maxLength={100} /></Field>
+          <Field label="Branch name" reserve error={form.name ? err.name : undefined}><Input value={form.name} onChange={set('name')} placeholder="e.g. Noida site" maxLength={100} /></Field>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="City" optional><Input value={form.city} onChange={set('city')} maxLength={60} /></Field>
-            <Field label="Pincode" optional error={pinBad ? 'Enter a 6-digit pincode.' : undefined} hint="Used to show the branch's jobs to nearby workers.">
+            <Field label="City" optional error={err.city}><Input value={form.city} onChange={set('city')} maxLength={60} /></Field>
+            <Field label="Pincode" optional error={err.pincode} hint="Used to show the branch's jobs to nearby workers.">
               <Input value={form.pincode} onChange={(e) => setForm((f) => ({ ...f, pincode: e.target.value.replace(/\D/g, '').slice(0, 6) }))} inputMode="numeric" />
             </Field>
           </div>
@@ -103,19 +111,19 @@ export function TeamPanel({ base, team, branches, refresh, canInviteOwner = fals
   const [form, setForm] = useState<InviteForm>(fresh);
   const [moving, setMoving] = useState<TeamMember | null>(null);
   const [move, setMove] = useState<{ role: TeamRole; branchId: string }>({ role: 'recruiter', branchId: '' });
+  const moveOf = (m: TeamMember) => ({ role: m.role, branchId: m.branchId ?? head?.id ?? '' });
   const [removing, setRemoving] = useState<TeamMember | null>(null);
   const [cancelling, setCancelling] = useState<TeamInvite | null>(null);
 
-  const invite = useAction((f: InviteForm) => post(`${base}/invites`, f), { success: 'Person added. They can now log in with this number or email.', invalidate: refresh });
+  const invite = useAction((f: InviteForm) => post(`${base}/invites`, trimmed(f)), { success: 'Person added. They can now log in with this number or email.', invalidate: refresh });
   const cancel = useAction((i: TeamInvite) => del(`${base}/invites/${i.id}`), { success: 'Invitation cancelled.', invalidate: refresh });
   const update = useAction((v: { m: TeamMember; role: TeamRole; branchId: string }) => patch(`${base}/members/${v.m.id}`, { role: v.role, branchId: v.branchId }), { success: 'Saved.', invalidate: refresh });
   const remove = useAction((m: TeamMember) => del(`${base}/members/${m.id}`), { success: 'Removed from the team.', invalidate: refresh });
 
   const roles: TeamRole[] = canInviteOwner && !team.members.some((m) => m.role === 'owner') && !team.invites.some((i) => i.role === 'owner')
     ? ['owner', 'branch_manager', 'recruiter'] : ['branch_manager', 'recruiter'];
-  const phoneOk = !form.phone || form.phone.replace(/\D/g, '').length >= 10;
-  const emailOk = !form.email || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email);
-  const canSend = (form.phone || form.email) && phoneOk && emailOk && form.branchId;
+  const bad = { fullName: wordsError(form.fullName, 'name'), phone: mobileError(form.phone), email: emailError(form.email) };
+  const canSend = (form.phone || form.email) && !Object.values(bad).some(Boolean) && form.branchId;
 
   return (
     <Card>
@@ -138,7 +146,7 @@ export function TeamPanel({ base, team, branches, refresh, canInviteOwner = fals
                   {m.branchName && <p className="mt-1 text-xs text-muted-foreground">{m.branchName}</p>}
                 </div>
                 {canEdit && m.role !== 'owner' && <Menu items={[
-                  { label: 'Change role or branch', icon: 'ManageAccounts', onSelect: () => { setMoving(m); setMove({ role: m.role, branchId: m.branchId ?? head?.id ?? '' }); } },
+                  { label: 'Change role or branch', icon: 'ManageAccounts', onSelect: () => { setMoving(m); setMove(moveOf(m)); } },
                   { label: 'Remove from team', icon: 'PersonRemove', danger: true, onSelect: () => setRemoving(m) },
                 ]} />}
               </li>
@@ -158,20 +166,20 @@ export function TeamPanel({ base, team, branches, refresh, canInviteOwner = fals
         )}
       </CardBody>
 
-      <Dialog open={inviting} onOpenChange={setInviting} title="Add a person" description="They log in to the panel or the app with this mobile number or email."
-        footer={<><Button variant="ghost" onClick={() => setInviting(false)}>Cancel</Button>
+      <Dialog open={inviting} onOpenChange={setInviting} dirty={changed(form, fresh())} title="Add a person" description="They log in to the panel or the app with this mobile number or email."
+        footer={<><DialogCancel />
           <Button icon="PersonAdd" loading={invite.isPending} disabled={!canSend} onClick={() => invite.mutate(form, { onSuccess: () => setInviting(false) })}>Add person</Button></>}>
         <div className="space-y-4">
-          <Field label="Full name" optional><Input value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} maxLength={100} /></Field>
+          <Field label="Full name" reserve optional error={bad.fullName}><Input value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} maxLength={100} /></Field>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Mobile number" error={phoneOk ? undefined : 'Enter a 10-digit number.'}>
+            <Field label="Mobile number" reserve error={bad.phone}>
               <Input icon="Call" inputMode="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value.replace(/[^\d+]/g, '').slice(0, 13) })} placeholder="98xxxxxxxx" />
             </Field>
-            <Field label="Email" error={emailOk ? undefined : 'Enter a valid email.'}>
+            <Field label="Email" reserve error={bad.email}>
               <Input icon="Email" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value.trim() })} />
             </Field>
           </div>
-          <p className="-mt-2 text-xs text-muted-foreground">Enter at least one of mobile number or email.</p>
+          <p className="text-xs text-muted-foreground">Enter at least one of mobile number or email.</p>
           <Field label="Role" hint={form.role === 'owner' ? 'Full control of the company.' : ROLE_HELP[form.role]}>
             <Select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as TeamRole })}>
               {roles.map((r) => <option key={r} value={r}>{r === 'owner' ? 'Owner' : r === 'branch_manager' ? 'Branch manager' : 'Recruiter'}</option>)}
@@ -185,8 +193,8 @@ export function TeamPanel({ base, team, branches, refresh, canInviteOwner = fals
         </div>
       </Dialog>
 
-      <Dialog open={Boolean(moving)} onOpenChange={(o) => !o && setMoving(null)} title={`Change ${moving?.name || 'person'}`}
-        footer={<><Button variant="ghost" onClick={() => setMoving(null)}>Cancel</Button>
+      <Dialog open={Boolean(moving)} onOpenChange={(o) => !o && setMoving(null)} dirty={Boolean(moving) && changed(move, moveOf(moving!))} title={`Change ${moving?.name || 'person'}`}
+        footer={<><DialogCancel />
           <Button loading={update.isPending} onClick={() => moving && update.mutate({ m: moving, ...move }, { onSuccess: () => setMoving(null) })}>Save</Button></>}>
         <div className="space-y-4">
           <Field label="Role" hint={move.role !== 'owner' ? ROLE_HELP[move.role] : undefined}>

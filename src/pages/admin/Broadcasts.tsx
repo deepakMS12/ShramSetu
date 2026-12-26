@@ -17,7 +17,7 @@ import { useToast } from '@/components/ui/toast';
 import { useAction } from '@/app/queries';
 import { roleLabel } from '@/app/nav';
 import { errorText, get, post, upload } from '@/lib/api';
-import { ago, num } from '@/lib/format';
+import { ago, count } from '@/lib/format';
 import type { AdminUser } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
@@ -87,7 +87,7 @@ export default function Broadcasts() {
   return (
     <>
       <PageHeader title="Push messages" icon="Campaign" description="Send a notification to everyone, to workers or employers only, or to one person." />
-      <div className="grid gap-6 xl:grid-cols-[1fr_360px]">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
         <Card>
           <CardHeader><div><CardTitle>New message</CardTitle><CardDescription>Shows as a phone notification and in the app's inbox.</CardDescription></div></CardHeader>
           <CardBody className="space-y-5">
@@ -151,7 +151,7 @@ export default function Broadcasts() {
                     </div>
                     <div className="shrink-0 text-right">
                       <Badge tone="primary">{m.audience === 'user' ? m.targetName || 'One person' : AUDIENCE[m.audience]}</Badge>
-                      <p className="mt-1 text-xs text-muted-foreground">{num(m.recipients)} people</p>
+                      <p className="mt-1 text-xs text-muted-foreground">{count(m.recipients, 'person', 'people')}</p>
                     </div>
                   </li>
                 ))}

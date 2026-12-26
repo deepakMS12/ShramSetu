@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useQuery, keepPreviousData } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { PageHeader } from '@/components/page';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -15,9 +15,10 @@ import { DataTable, type Column } from '@/components/data-table';
 import { EmptyState, ErrorState } from '@/components/states';
 import { Icon } from '@/components/icons';
 import { useAction } from '@/app/queries';
+import { useList } from '@/app/useList';
 import { roleLabel } from '@/app/nav';
 import { get, patch } from '@/lib/api';
-import { ago, dateOnly, dateTime } from '@/lib/format';
+import { ago, dateOnly, dateTime, num } from '@/lib/format';
 import type { AdminUser, Role } from '@/lib/types';
 
 type RoleFilter = 'all' | Role;
@@ -62,10 +63,7 @@ export default function Users() {
   const [q, setQ] = useState('');
   const [devicesOf, setDevicesOf] = useState<AdminUser | null>(null);
   const [blocking, setBlocking] = useState<AdminUser | null>(null);
-  const list = useQuery({
-    queryKey: ['admin', 'users', role, q], queryFn: ({ signal }) => get<AdminUser[]>('/admin/users', { role: role === 'all' ? undefined : role, q }, signal),
-    placeholderData: keepPreviousData,
-  });
+  const list = useList<AdminUser>(['admin', 'users'], '/admin/users', { role: role === 'all' ? undefined : role, q });
   const block = useAction((u: AdminUser) => patch(`/admin/users/${u.id}/block`, { blocked: !u.isBlocked }), {
     success: (_r, u) => (u.isBlocked ? `${u.name || 'User'} can log in again.` : `${u.name || 'User'} is blocked and signed out.`),
     invalidate: [['admin', 'users'], ['admin', 'workers']],
@@ -88,14 +86,14 @@ export default function Users() {
     },
     { key: 'role', header: 'Role', sort: (u) => u.role, cell: (u) => <Badge tone={u.role === 'admin' ? 'primary' : 'outline'}>{roleLabel(u.role)}</Badge> },
     {
-      key: 'app', header: 'App', hideBelow: 'md', sort: (u) => u.appVersion || '',
+      key: 'app', sortField: 'appVersion', header: 'App', hideBelow: 'md', sort: (u) => u.appVersion || '',
       cell: (u) => (
         <span className="flex items-center gap-1.5 whitespace-nowrap">{u.appVersion || '—'}
           {u.modifiedApp && <Tooltip text="This person's phone runs an app signed with a key that is not on the genuine list."><span><Badge tone="negative">Changed app</Badge></span></Tooltip>}</span>
       ),
     },
-    { key: 'active', header: 'Last active', hideBelow: 'lg', sort: (u) => u.lastActiveAt ?? 0, cell: (u) => <span className="whitespace-nowrap text-muted-foreground">{u.lastActiveAt ? ago(u.lastActiveAt) : '—'}</span> },
-    { key: 'joined', header: 'Joined', hideBelow: 'lg', sort: (u) => u.createdAt, cell: (u) => <span className="whitespace-nowrap text-muted-foreground">{dateOnly(u.createdAt)}</span> },
+    { key: 'active', sortField: 'lastActiveAt', header: 'Last active', hideBelow: 'lg', sort: (u) => u.lastActiveAt ?? 0, cell: (u) => <span className="whitespace-nowrap text-muted-foreground">{u.lastActiveAt ? ago(u.lastActiveAt) : '—'}</span> },
+    { key: 'joined', sortField: 'createdAt', header: 'Joined', hideBelow: 'lg', sort: (u) => u.createdAt, cell: (u) => <span className="whitespace-nowrap text-muted-foreground">{dateOnly(u.createdAt)}</span> },
   ], []);
 
   return (
@@ -107,8 +105,11 @@ export default function Users() {
             items={[{ value: 'all', label: 'All' }, { value: 'worker', label: 'Workers' }, { value: 'company', label: 'Employers' }, { value: 'admin', label: 'Admins' }]} />
           <SearchInput value={q} onChange={setQ} placeholder="Search name, email or mobile" className="lg:w-80" />
         </div>
-        {list.isError ? <ErrorState error={list.error} onRetry={() => list.refetch()} /> : (
-          <DataTable rows={list.data} columns={columns} rowKey={(u) => u.id} loading={list.isLoading} onRowClick={setDevicesOf}
+        {list.capped && list.rows && (
+          <p className="border-b bg-muted/40 px-5 py-2.5 text-sm text-muted-foreground">Only the newest {num(list.rows.length)} people are listed here. Search to find anyone else.</p>
+        )}
+        {list.query.isError ? <ErrorState error={list.query.error} onRetry={() => list.query.refetch()} /> : (
+          <DataTable rows={list.rows} server={list.server} columns={columns} rowKey={(u) => u.id} loading={list.query.isLoading} onRowClick={setDevicesOf}
             empty={<EmptyState icon="Groups" title="No users found" text="Try a different search." />}
             actions={(u) => (
               <Menu items={[

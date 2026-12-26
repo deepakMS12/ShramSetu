@@ -11,6 +11,7 @@ interface ConfirmProps {
   title: string;
   body?: ReactNode;
   confirmLabel: string;
+  cancelLabel?: string;
   tone?: 'default' | 'danger';
   icon?: IconName;
   /** Asks for a reason (required) before confirming, e.g. when rejecting. */
@@ -19,7 +20,7 @@ interface ConfirmProps {
 }
 
 /** Asks before doing something that affects other people or cannot be undone. */
-export function Confirm({ open, onOpenChange, title, body, confirmLabel, tone = 'default', icon, reasonLabel, onConfirm }: ConfirmProps) {
+export function Confirm({ open, onOpenChange, title, body, confirmLabel, cancelLabel = 'Cancel', tone = 'default', icon, reasonLabel, onConfirm }: ConfirmProps) {
   const [busy, setBusy] = useState(false);
   const [reason, setReason] = useState('');
   const danger = tone === 'danger';
@@ -46,7 +47,7 @@ export function Confirm({ open, onOpenChange, title, body, confirmLabel, tone = 
             </div>
           )}
           <div className="mt-6 flex justify-end gap-2">
-            <A.Cancel asChild><Button variant="ghost" disabled={busy}>Cancel</Button></A.Cancel>
+            <A.Cancel asChild><Button variant="ghost" disabled={busy}>{cancelLabel}</Button></A.Cancel>
             <Button variant={danger ? 'danger' : 'default'} loading={busy} disabled={Boolean(reasonLabel) && reason.trim().length < 3} onClick={go}>
               {confirmLabel}
             </Button>

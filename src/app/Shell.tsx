@@ -40,7 +40,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
     !b || !stats ? 0 : b === 'pendingJobs' ? stats.pendingJobApprovals : b === 'pendingVerifications' ? stats.pendingVerifications : stats.openComplaints;
 
   return (
-    <nav aria-label="Main" className="scrollbar-thin flex-1 space-y-5 overflow-y-auto px-3 pb-6 pt-2">
+    <nav aria-label="Main" className="scrollbar-thin min-h-0 flex-1 space-y-5 overflow-y-auto px-3 pb-6 pt-2">
       {groups.map((g, i) => (
         <div key={g.title ?? i}>
           {g.title && <p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/80">{g.title}</p>}
@@ -88,7 +88,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r bg-card lg:flex">
         <div className="flex h-16 items-center px-3"><Brand /></div>
         <Sidebar />
-        <img src="/mscorpres-logo.svg" alt="MsCorpres Automation" className="mx-auto mb-4 h-3.5 opacity-60" />
+        <div className="shrink-0 border-t py-3"><img src="/mscorpres-logo.svg" alt="MsCorpres Automation" className="mx-auto h-3.5 opacity-60" /></div>
       </aside>
 
       {/* Mobile drawer */}

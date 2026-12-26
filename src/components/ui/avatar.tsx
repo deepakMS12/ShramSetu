@@ -1,6 +1,7 @@
 import { memo, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { initials } from '@/lib/format';
+import { Icon } from '@/components/icons';
 
 const COLORS = ['bg-teal-100 text-teal-800', 'bg-cyan-100 text-cyan-800', 'bg-emerald-100 text-emerald-800', 'bg-amber-100 text-amber-800', 'bg-sky-100 text-sky-800', 'bg-rose-100 text-rose-800'];
 const colorOf = (s: string) => COLORS[[...s].reduce((a, c) => a + c.charCodeAt(0), 0) % COLORS.length];
@@ -15,7 +16,8 @@ export const Avatar = memo(function Avatar({ name, src, size = 36, className }: 
   return (
     <span style={style} aria-hidden="true"
       className={cn('inline-flex shrink-0 items-center justify-center rounded-full font-semibold', colorOf(name || '?'), className)}>
-      {initials(name)}
+      {/* A phone number has no initials, so people without a name get a person icon. */}
+      {/\p{L}/u.test(name ?? '') ? initials(name) : <Icon name="Person" size={Math.round(size * 0.55)} />}
     </span>
   );
 });

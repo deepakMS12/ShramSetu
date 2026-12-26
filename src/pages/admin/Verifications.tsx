@@ -17,6 +17,15 @@ import type { Verification } from '@/lib/types';
 
 type Subject = 'worker' | 'company';
 
+/** What the server's reading of the photo says. It helps the admin decide; it does not decide. */
+function DocCheck({ v }: { v: Verification }) {
+  if (!v.docCheck) return null;
+  const seen = titleCase(v.docDetected);
+  if (v.docCheck === 'matched') return <p className="mt-3 text-xs font-medium text-positive">Photo matches the ID type and number.</p>;
+  if (v.docCheck === 'mismatch') return <p className="mt-3 rounded-lg bg-negative-soft px-3 py-2 text-xs font-semibold text-negative">Chose {titleCase(v.idType)}, but the photo looks like {seen || 'another document'}.</p>;
+  return <p className="mt-3 rounded-lg bg-warning-soft px-3 py-2 text-xs font-medium text-warning">{v.docDetected ? `The photo looks like ${seen}, but the number could not be matched. Check it.` : 'The photo could not be read clearly. Check it yourself.'}</p>;
+}
+
 export default function Verifications() {
   const [subject, setSubject] = useState<Subject>('worker');
   const [rejecting, setRejecting] = useState<Verification | null>(null);
@@ -47,6 +56,7 @@ export default function Verifications() {
                   {v.idType && <Badge tone="primary"><Icon name="Badge" size={14} />{titleCase(v.idType)}</Badge>}
                   {v.idLast4 && <Badge tone="outline">Ending {v.idLast4}</Badge>}
                 </div>
+                <DocCheck v={v} />
                 {v.documentUrl ? (
                   <a href={v.documentUrl} target="_blank" rel="noopener noreferrer"
                     className="mt-4 flex items-center justify-center gap-2 rounded-lg border border-dashed py-6 text-sm font-medium text-primary hover:bg-accent">

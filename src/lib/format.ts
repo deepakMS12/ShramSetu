@@ -8,6 +8,22 @@ export const num = (n: number | null | undefined) => inr.format(Number(n ?? 0));
 export const compactNum = (n: number | null | undefined) => compact.format(Number(n ?? 0));
 export const rupees = (n: number | null | undefined) => `₹${inr.format(Number(n ?? 0))}`;
 
+/** The word for a number: "person" for 1, "people" otherwise. Without `many`, an s is added. */
+export const plural = (n: number | null | undefined, one: string, many = `${one}s`) => (Number(n ?? 0) === 1 ? one : many);
+/** "1 person", "3,688 people" */
+export const count = (n: number | null | undefined, one: string, many?: string) => `${num(n)} ${plural(n, one, many)}`;
+
+/** Address, city and pincode in one line. A city or pincode that the address already has is not repeated. */
+export function fullAddress(p: { address?: string | null; city?: string | null; pincode?: string | null }) {
+  const address = (p.address ?? '').trim().replace(/[,\s]+$/, '');
+  const city = (p.city ?? '').trim();
+  const pin = (p.pincode ?? '').trim();
+  // Compared part by part, so "Greater Noida" does not count as "Noida".
+  const parts = address.toLowerCase().split(',').map((s) => s.replace(/[-\s]*\b\d{6}\b/, '').trim());
+  const hasPin = Boolean(pin) && new RegExp(`(^|\\D)${pin.replace(/\D/g, '')}(\\D|$)`).test(address);
+  return [address, parts.includes(city.toLowerCase()) ? '' : city, hasPin ? '' : pin].filter(Boolean).join(', ');
+}
+
 const PERIOD: Record<string, string> = { hour: 'hour', day: 'day', week: 'week', month: 'month', year: 'year' };
 export function salary(min?: number | null, max?: number | null, period?: string | null) {
   if (!min && !max) return 'Not shown';

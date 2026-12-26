@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { useAuth } from '@/app/auth';
 import { Shell } from '@/app/Shell';
+import { SessionUnavailable } from '@/app/SessionUnavailable';
 import { Splash } from '@/app/Splash';
 import { EmptyState } from '@/components/states';
 import { Button } from '@/components/ui/button';
@@ -87,6 +88,7 @@ function Gate() {
   if (status === 'loading') {
     return <Splash />;
   }
+  if (status === 'unavailable') return <SessionUnavailable />;
   if (status === 'signedOut' || !user) {
     return (
       <Suspense fallback={<Splash />}>

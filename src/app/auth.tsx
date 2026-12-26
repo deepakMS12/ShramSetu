@@ -1,9 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { ApiError, api, ensureSession, get, onSignedOut, post, tokens } from '@/lib/api';
+import { ApiError, api, ensureSession, get, isTemporary, onSignedOut, post, tokens } from '@/lib/api';
 import type { Session, User } from '@/lib/types';
 
-type Status = 'loading' | 'signedIn' | 'signedOut';
+/** 'unavailable': there is a saved session, but the server could not be asked about it right now. */
+type Status = 'loading' | 'signedIn' | 'signedOut' | 'unavailable';
 
 interface AuthValue {
   status: Status;
@@ -13,6 +14,8 @@ interface AuthValue {
   sendEmailCode: (email: string) => Promise<void>;
   signInWithEmailCode: (email: string, code: string) => Promise<void>;
   signOut: () => Promise<void>;
+  /** Tries again to restore the saved session (after 'unavailable'). */
+  retry: () => void;
   /** Puts the saved profile in place, so the header and the rest of the panel update at once. */
   updateUser: (u: User) => void;
 }
@@ -34,6 +37,7 @@ const phoneOf = (s: string) => {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<Status>(tokens.hasSession() ? 'loading' : 'signedOut');
   const [user, setUser] = useState<User | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const qc = useQueryClient();
 
   const finish = useCallback((s: Session) => {
@@ -50,22 +54,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setStatus('signedOut');
   }, [qc]);
 
-  // Restore the session after a reload.
+  const retry = useCallback(() => { setStatus('loading'); setAttempt((n) => n + 1); }, []);
+
+  // Restore the session after a reload. Only a refused session goes to the login page; when the server is busy or
+  // out of reach the session is kept and tried again.
   useEffect(() => {
     if (!tokens.hasSession()) return;
     let live = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const later = (ms: number) => {
+      setStatus('unavailable');
+      timer = setTimeout(retry, Math.min(120_000, Math.max(15_000, ms)));
+    };
     (async () => {
       try {
-        if (!(await ensureSession())) throw new Error('expired');
+        const session = await ensureSession();
+        if (!live) return;
+        if (session.state === 'unavailable') { later(session.retryAfterMs); return; }
+        if (session.state === 'expired') { reset(); return; }
         const me = await get<User>('/auth/me');
         allowed(me);
         if (live) { setUser(me); setStatus('signedIn'); }
-      } catch {
-        if (live) reset();
+      } catch (e) {
+        if (!live) return;
+        if (isTemporary(e)) later(0); else reset();
       }
     })();
-    return () => { live = false; };
-  }, [reset]);
+    return () => { live = false; clearTimeout(timer); };
+  }, [reset, retry, attempt]);
 
   useEffect(() => onSignedOut(reset), [reset]);
 
@@ -87,10 +103,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try { await api('/auth/logout', { method: 'POST', body: { refreshToken: tokens.refreshToken() } }); } catch { /* signed out locally anyway */ }
       reset();
     },
+    retry,
     updateUser(u) {
       setUser((prev) => (prev ? { ...prev, ...u, role: prev.role } : prev));
     },
-  }), [status, user, finish, reset]);
+  }), [status, user, finish, reset, retry]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

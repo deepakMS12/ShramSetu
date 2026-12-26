@@ -5,7 +5,7 @@ import { PageHeader } from '@/components/page';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Dialog } from '@/components/ui/dialog';
+import { Dialog, DialogCancel, changed } from '@/components/ui/dialog';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { SearchInput } from '@/components/search-input';
@@ -16,27 +16,41 @@ import { Icon } from '@/components/icons';
 import { useAction } from '@/app/queries';
 import { get, post } from '@/lib/api';
 import { num } from '@/lib/format';
+import { emailError, mobileError, trimmed, wordsError } from '@/lib/validate';
 import type { ClientCompany } from '@/lib/types';
 
 const VERIFY = { verified: { label: 'Verified', tone: 'positive' }, pending: { label: 'Pending', tone: 'warning' }, rejected: { label: 'Rejected', tone: 'negative' } } as const;
+
+const noOwner = { ownerName: '', ownerPhone: '', ownerEmail: '' };
+type Owner = typeof noOwner;
+
+function ownerErrors(o: Owner): Partial<Record<keyof Owner, string>> {
+  return {
+    ownerName: wordsError(o.ownerName, 'name'),
+    ownerPhone: mobileError(o.ownerPhone),
+    ownerEmail: emailError(o.ownerEmail) ?? (o.ownerPhone || o.ownerEmail ? undefined : 'Enter a mobile number or an email.'),
+  };
+}
 
 export default function Companies() {
   const nav = useNavigate();
   const [q, setQ] = useState('');
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState<CompanyFields>(companyFieldsOf());
-  const [owner, setOwner] = useState({ ownerName: '', ownerPhone: '', ownerEmail: '' });
-  const [tried, setTried] = useState(false);
+  const [owner, setOwner] = useState<Owner>(noOwner);
+  const [touched, setTouched] = useState<Partial<Record<keyof Owner, boolean>>>({});
   const list = useQuery({ queryKey: ['admin', 'companies', q], queryFn: ({ signal }) => get<ClientCompany[]>('/admin/client-companies', { q }, signal), placeholderData: keepPreviousData });
   const create = useAction((body: object) => post<ClientCompany>('/admin/client-companies', body), {
     success: 'Company created. The owner can now log in.', invalidate: [['admin', 'companies'], ['admin', 'stats']],
   });
 
-  const ownerOk = Boolean(owner.ownerPhone || owner.ownerEmail);
+  const ownerBad = ownerErrors(owner);
+  const bad = Object.keys(companyErrors(form)).length > 0 || Object.values(ownerBad).some(Boolean);
+  const ownerField = (k: keyof Owner) => ({ value: owner[k], onBlur: () => setTouched((t) => ({ ...t, [k]: true })) });
+  const ownerError = (k: keyof Owner) => (touched[k] ? ownerBad[k] : undefined);
   const submit = () => {
-    setTried(true);
-    if (Object.keys(companyErrors(form)).length || !ownerOk) return;
-    create.mutate({ ...form, ...owner }, { onSuccess: (c) => { setCreating(false); nav(`/companies/${c.id}`); } });
+    if (bad) return;
+    create.mutate(trimmed({ ...form, ...owner }), { onSuccess: (c) => { setCreating(false); nav(`/companies/${c.id}`); } });
   };
 
   const columns = useMemo<Column<ClientCompany>[]>(() => [
@@ -62,7 +76,7 @@ export default function Companies() {
   return (
     <>
       <PageHeader title="Client companies" icon="Business" description="Employers that hire on Shram Setu. Create a company and its owner can log in right away."
-        actions={<Button icon="Add" onClick={() => { setForm(companyFieldsOf()); setOwner({ ownerName: '', ownerPhone: '', ownerEmail: '' }); setTried(false); setCreating(true); }}>New company</Button>} />
+        actions={<Button icon="Add" onClick={() => { setForm(companyFieldsOf()); setOwner(noOwner); setTouched({}); setCreating(true); }}>New company</Button>} />
       <Card>
         <div className="border-b p-4"><SearchInput value={q} onChange={setQ} placeholder="Search name or city" className="sm:w-80" /></div>
         {list.isError ? <ErrorState error={list.error} onRetry={() => list.refetch()} /> : (
@@ -71,18 +85,19 @@ export default function Companies() {
         )}
       </Card>
 
-      <Dialog open={creating} onOpenChange={setCreating} variant="side" title="New company" description="The company is verified and gets a head office. The owner logs in with the mobile number or email you give."
-        footer={<><Button variant="ghost" onClick={() => setCreating(false)}>Cancel</Button><Button icon="Add" loading={create.isPending} onClick={submit}>Create company</Button></>}>
-        <CompanyForm value={form} onChange={setForm} showErrors={tried} />
+      <Dialog open={creating} onOpenChange={setCreating} variant="side" dirty={changed([form, owner], [companyFieldsOf(), noOwner])} title="New company" description="The company is verified and gets a head office. The owner logs in with the mobile number or email you give."
+        footer={<><DialogCancel /><Button icon="Add" loading={create.isPending} disabled={bad} onClick={submit}>Create company</Button></>}>
+        <CompanyForm value={form} onChange={setForm} showErrors={false} />
         <div className="mt-6 rounded-xl border bg-background p-4">
           <p className="mb-3 flex items-center gap-2 font-semibold"><Icon name="Key" size={18} className="text-primary" />Owner login</p>
-          <div className="space-y-4">
-            <Field label="Owner name" optional><Input value={owner.ownerName} onChange={(e) => setOwner({ ...owner, ownerName: e.target.value })} maxLength={100} /></Field>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Mobile number" error={tried && !ownerOk ? 'Enter a mobile number or an email.' : undefined}>
-                <Input icon="Call" inputMode="tel" value={owner.ownerPhone} onChange={(e) => setOwner({ ...owner, ownerPhone: e.target.value.replace(/[^\d+]/g, '').slice(0, 13) })} />
+          <p className="-mt-2 mb-3 text-xs text-muted-foreground">Enter a mobile number, an email, or both.</p>
+          <div className="space-y-2">
+            <Field label="Owner name" reserve optional error={ownerError('ownerName')}><Input {...ownerField('ownerName')} onChange={(e) => setOwner({ ...owner, ownerName: e.target.value })} maxLength={100} /></Field>
+            <div className="grid gap-x-4 gap-y-2 sm:grid-cols-2">
+              <Field label="Mobile number" reserve error={ownerError('ownerPhone')}>
+                <Input icon="Call" inputMode="tel" {...ownerField('ownerPhone')} onChange={(e) => setOwner({ ...owner, ownerPhone: e.target.value.replace(/[^\d+]/g, '').slice(0, 13) })} />
               </Field>
-              <Field label="Email"><Input icon="Email" type="email" value={owner.ownerEmail} onChange={(e) => setOwner({ ...owner, ownerEmail: e.target.value.trim() })} /></Field>
+              <Field label="Email" reserve error={ownerError('ownerEmail')}><Input icon="Email" type="email" {...ownerField('ownerEmail')} onChange={(e) => setOwner({ ...owner, ownerEmail: e.target.value.trim() })} /></Field>
             </div>
           </div>
         </div>

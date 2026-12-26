@@ -1,6 +1,6 @@
 // Small charts drawn with plain SVG and CSS: no chart library, so pages stay light.
 import { memo } from 'react';
-import { num } from '@/lib/format';
+import { count, num } from '@/lib/format';
 import { HUE, cycleHue } from '@/lib/palette';
 import { cn } from '@/lib/utils';
 
@@ -28,7 +28,7 @@ export const Bars = memo(function Bars({ data, height = 160, className }: { data
 
 /** Ranked horizontal bars (e.g. workers per skill). */
 export const RankBars = memo(function RankBars({ data, unit, onPick, offset = 0 }: {
-  data: { name: string; value: number }[]; unit?: string; onPick?: (name: string) => void;
+  data: { name: string; value: number }[]; unit?: [one: string, many: string]; onPick?: (name: string) => void;
   /** Where the row colours start, so two charts side by side do not look the same. */
   offset?: number;
 }) {
@@ -41,7 +41,7 @@ export const RankBars = memo(function RankBars({ data, unit, onPick, offset = 0 
           <>
             <div className="mb-1 flex items-baseline justify-between gap-3 text-sm">
               <span className="flex min-w-0 items-center gap-2 font-medium"><span className={cn('h-2.5 w-2.5 shrink-0 rounded-full', hue.bar)} aria-hidden /><span className="truncate">{d.name}</span></span>
-              <span className={cn('shrink-0 font-semibold tabular-nums', hue.icon)}>{num(d.value)}{unit ? ` ${unit}` : ''}</span>
+              <span className={cn('shrink-0 font-semibold tabular-nums', hue.icon)}>{unit ? count(d.value, ...unit) : num(d.value)}</span>
             </div>
             <div className="h-2 overflow-hidden rounded-full bg-muted">
               <div className={cn('h-full rounded-full transition-all duration-700', hue.bar)} style={{ width: `${(d.value / max) * 100}%` }} />

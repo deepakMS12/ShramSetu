@@ -1,7 +1,9 @@
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import * as D from '@radix-ui/react-dialog';
 import { cn } from '@/lib/utils';
 import { Icon } from '@/components/icons';
+import { Button } from './button';
+import { Confirm } from './confirm';
 
 interface DialogProps {
   open: boolean;
@@ -13,12 +15,23 @@ interface DialogProps {
   /** 'side' slides in from the right (for details and long forms). */
   variant?: 'center' | 'side';
   width?: string;
+  /** The form inside has changes that are not saved: closing asks first. */
+  dirty?: boolean;
 }
 
-export function Dialog({ open, onOpenChange, title, description, children, footer, variant = 'center', width }: DialogProps) {
+/** True when a form no longer holds what it started with. */
+export const changed = (now: unknown, start: unknown) => JSON.stringify(now) !== JSON.stringify(start);
+
+/** The footer's Cancel button. It closes the way the X does, so unsaved changes are asked about. */
+export const DialogCancel = () => <D.Close asChild><Button variant="ghost">Cancel</Button></D.Close>;
+
+export function Dialog({ open, onOpenChange, title, description, children, footer, variant = 'center', width, dirty = false }: DialogProps) {
   const side = variant === 'side';
+  const [asking, setAsking] = useState(false);
+  useEffect(() => { if (!open) setAsking(false); }, [open]);
+  const change = (o: boolean) => { if (!o && dirty) setAsking(true); else onOpenChange(o); };
   return (
-    <D.Root open={open} onOpenChange={onOpenChange}>
+    <D.Root open={open} onOpenChange={change}>
       <D.Portal>
         <D.Overlay className="fixed inset-0 z-50 bg-brand-deep/35 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
         <D.Content
@@ -44,6 +57,8 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
           {footer && <div className="flex flex-wrap items-center justify-end gap-2 border-t bg-background/60 px-6 py-3.5">{footer}</div>}
         </D.Content>
       </D.Portal>
+      <Confirm open={asking} onOpenChange={setAsking} tone="danger" title="Discard your changes?" body="What you typed here is not saved yet."
+        cancelLabel="Keep editing" confirmLabel="Discard" onConfirm={() => onOpenChange(false)} />
     </D.Root>
   );
 }

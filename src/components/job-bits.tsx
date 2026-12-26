@@ -1,7 +1,7 @@
 import { memo } from 'react';
 import { Badge, type Tone } from './ui/badge';
 import { Icon, type IconName } from './icons';
-import { ago, salary, titleCase } from '@/lib/format';
+import { ago, salary, titleCase, fullAddress } from '@/lib/format';
 import type { ApplicationStatus, Job, JobStatus } from '@/lib/types';
 
 const JOB_STATUS: Record<JobStatus, { label: string; tone: Tone }> = {
@@ -56,7 +56,7 @@ export const JobDetails = memo(function JobDetails({ job }: { job: Job }) {
         <Fact icon="Store" label="Branch" value={job.branchName} />
         <Fact icon="CurrencyRupee" label="Salary" value={salary(job.salaryMin, job.salaryMax, job.salaryPeriod)} />
         <Fact icon="Work" label="Job type" value={titleCase(job.jobType)} />
-        <Fact icon="LocationOn" label="Location" value={[job.address, job.city, job.pincode].filter(Boolean).join(', ')} />
+        <Fact icon="LocationOn" label="Location" value={fullAddress(job)} />
         <Fact icon="Schedule" label="Working hours" value={job.workingHours} />
         <Fact icon="Groups" label="Openings" value={job.openings} />
         <Fact icon="WorkHistory" label="Experience" value={job.experienceYears ? `${job.experienceYears}+ years` : 'Freshers welcome'} />

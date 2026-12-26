@@ -5,7 +5,7 @@ import { Card, CardBody, CardHeader, CardTitle, CardDescription } from '@/compon
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Confirm } from '@/components/ui/confirm';
-import { Dialog } from '@/components/ui/dialog';
+import { Dialog, DialogCancel } from '@/components/ui/dialog';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -15,7 +15,7 @@ import { EmptyState, ErrorState } from '@/components/states';
 import { Icon } from '@/components/icons';
 import { useAction } from '@/app/queries';
 import { del, get, post } from '@/lib/api';
-import { num } from '@/lib/format';
+import { count, num } from '@/lib/format';
 
 interface Versions {
   totalUsers: number; reportingUsers: number; trustConfigured: boolean;
@@ -43,13 +43,13 @@ export default function AppVersions() {
         <StatCard label="On the newest version" value={latest?.users} icon="TrendingUp" tone="emerald" loading={isLoading} hint={latest ? `Version ${latest.appVersion}` : undefined} />
         <StatCard label="Active this week" value={data?.versions.reduce((a, v) => a + v.activeWeek, 0)} icon="Timeline" tone="violet" loading={isLoading} />
       </div>
-      <div className="grid gap-6 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         <Card>
           <CardHeader><div><CardTitle>Versions in use</CardTitle><CardDescription>Latest phone of each person</CardDescription></div></CardHeader>
           <CardBody>
             {isLoading ? <div className="space-y-3">{Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-7" />)}</div>
               : !data?.versions.length ? <EmptyState icon="PhoneAndroid" title="No reports yet" className="py-8" />
-              : <RankBars unit="people" data={data.versions.map((v) => ({ name: `${v.appVersion}${v.versionCode ? ` (${v.versionCode})` : ''}`, value: v.users }))} />}
+              : <RankBars unit={['person', 'people']} data={data.versions.map((v) => ({ name: `${v.appVersion}${v.versionCode ? ` (${v.versionCode})` : ''}`, value: v.users }))} />}
           </CardBody>
         </Card>
         <Card>
@@ -66,7 +66,7 @@ export default function AppVersions() {
                         <p className="flex flex-wrap items-center gap-2 text-sm font-medium">{s.note || (s.trusted ? 'Genuine' : 'Unknown key')}
                           <Badge tone={s.trusted ? 'positive' : 'warning'}>{s.trusted ? 'Genuine' : 'Not on the list'}</Badge></p>
                         <p className="mt-0.5 break-all font-mono text-[11px] text-muted-foreground">{s.sha256}</p>
-                        <p className="text-xs text-muted-foreground">{num(s.users)} people</p>
+                        <p className="text-xs text-muted-foreground">{count(s.users, 'person', 'people')}</p>
                       </div>
                       {s.trusted ? <Button size="sm" variant="ghost" onClick={() => setUnmarking(s.sha256)}>Remove</Button>
                         : <Button size="sm" variant="tonal" onClick={() => setMarking({ sha256: s.sha256, note: '' })}>Mark genuine</Button>}
@@ -78,13 +78,13 @@ export default function AppVersions() {
         </Card>
       </div>
 
-      <Dialog open={Boolean(marking)} onOpenChange={(o) => !o && setMarking(null)} title="Mark a key as genuine"
+      <Dialog open={Boolean(marking)} onOpenChange={(o) => !o && setMarking(null)} dirty={Boolean(marking?.note || (marking?.sha256 && !data?.signatures.some((s) => s.sha256 === marking.sha256)))} title="Mark a key as genuine"
         description="Only add keys you own: the Play Store app signing key, and your own build keys."
-        footer={<><Button variant="ghost" onClick={() => setMarking(null)}>Cancel</Button>
+        footer={<><DialogCancel />
           <Button loading={mark.isPending} disabled={!marking || !SHA.test(marking.sha256)} onClick={() => marking && mark.mutate(marking, { onSuccess: () => setMarking(null) })}>Mark genuine</Button></>}>
         {marking && (
           <div className="space-y-4">
-            <Field label="SHA-256 fingerprint" error={marking.sha256 && !SHA.test(marking.sha256) ? 'Paste the 32 pairs, like AB:CD:…' : undefined}>
+            <Field label="SHA-256 fingerprint" reserve error={marking.sha256 && !SHA.test(marking.sha256) ? 'Paste the 32 pairs, like AB:CD:…' : undefined}>
               <Input value={marking.sha256} className="font-mono text-xs" onChange={(e) => setMarking({ ...marking, sha256: e.target.value.trim().toUpperCase() })} />
             </Field>
             <Field label="Note" optional><Input value={marking.note} onChange={(e) => setMarking({ ...marking, note: e.target.value })} placeholder="e.g. Play app signing key" maxLength={100} /></Field>

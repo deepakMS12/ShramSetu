@@ -4,7 +4,7 @@ import { PageHeader } from '@/components/page';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Dialog } from '@/components/ui/dialog';
+import { Dialog, DialogCancel, changed } from '@/components/ui/dialog';
 import { Confirm } from '@/components/ui/confirm';
 import { Field } from '@/components/ui/field';
 import { Input, Select } from '@/components/ui/input';
@@ -16,32 +16,34 @@ import { EmptyState, ErrorState } from '@/components/states';
 import { useAction } from '@/app/queries';
 import { del, get, post, put } from '@/lib/api';
 import { num } from '@/lib/format';
+import { clean, gstinError, hsnError, nameError, nameTaken, trimmed, wordsError } from '@/lib/validate';
 
 interface Master { id: string; name: string; hsnCode: string; gstin: string; location: string; isActive: boolean }
 interface Typed { name: string; workers: number }
 type Form = { name: string; hsnCode: string; gstin: string; location: string; isActive: boolean };
 const blank: Form = { name: '', hsnCode: '', gstin: '', location: '', isActive: true };
-const GSTIN = /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
+const formOf = (m: Master): Form => ({ name: m.name, hsnCode: m.hsnCode, gstin: m.gstin, location: m.location, isActive: m.isActive });
 const REFRESH = [['admin', 'master'], ['admin', 'typed']];
 
-function errors(f: Form) {
+/** `taken` is the message for a name that is already in the list, when it is. */
+function errors(f: Form, taken?: string) {
   return {
-    name: f.name.trim().length < 2 ? 'Enter the company name.' : undefined,
-    hsnCode: f.hsnCode && !/^\d{2,8}$/.test(f.hsnCode) ? 'HSN code is 2 to 8 digits.' : undefined,
-    gstin: f.gstin && !GSTIN.test(f.gstin) ? 'Enter a valid 15-character GSTIN.' : undefined,
+    name: nameError(f.name, 'company name') ?? taken,
+    location: wordsError(f.location, 'location'),
+    hsnCode: hsnError(f.hsnCode),
+    gstin: gstinError(f.gstin),
   };
 }
 
-function MasterFields({ form, setForm }: { form: Form; setForm: (f: Form) => void }) {
-  const e = errors(form);
+function MasterFields({ form, setForm, error: e }: { form: Form; setForm: (f: Form) => void; error: ReturnType<typeof errors> }) {
   return (
-    <div className="space-y-4">
-      <Field label="Company name" error={form.name ? e.name : undefined}><Input value={form.name} onChange={(x) => setForm({ ...form, name: x.target.value })} maxLength={120} /></Field>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Location" optional><Input value={form.location} onChange={(x) => setForm({ ...form, location: x.target.value })} placeholder="City or area" maxLength={120} /></Field>
-        <Field label="HSN code" optional error={e.hsnCode}><Input value={form.hsnCode} inputMode="numeric" onChange={(x) => setForm({ ...form, hsnCode: x.target.value.replace(/\D/g, '').slice(0, 8) })} /></Field>
+    <div className="space-y-2">
+      <Field label="Company name" reserve error={form.name ? e.name : undefined}><Input value={form.name} onChange={(x) => setForm({ ...form, name: x.target.value })} maxLength={120} /></Field>
+      <div className="grid gap-x-4 gap-y-2 sm:grid-cols-2">
+        <Field label="Location" reserve optional error={e.location}><Input value={form.location} onChange={(x) => setForm({ ...form, location: x.target.value })} placeholder="City or area" maxLength={120} /></Field>
+        <Field label="HSN code" reserve optional error={e.hsnCode}><Input value={form.hsnCode} inputMode="numeric" onChange={(x) => setForm({ ...form, hsnCode: x.target.value.replace(/\D/g, '').slice(0, 8) })} /></Field>
       </div>
-      <Field label="GSTIN" optional error={e.gstin}><Input value={form.gstin} className="font-mono uppercase" onChange={(x) => setForm({ ...form, gstin: x.target.value.toUpperCase().replace(/\s/g, '').slice(0, 15) })} /></Field>
+      <Field label="GSTIN" reserve optional error={e.gstin}><Input value={form.gstin} className="font-mono uppercase" onChange={(x) => setForm({ ...form, gstin: x.target.value.toUpperCase().replace(/\s/g, '').slice(0, 15) })} /></Field>
     </div>
   );
 }
@@ -51,7 +53,6 @@ export default function CompanyMaster() {
   const [q, setQ] = useState('');
   const master = useQuery({ queryKey: ['admin', 'master', q], queryFn: ({ signal }) => get<Master[]>('/admin/company-master', { q }, signal), placeholderData: keepPreviousData });
   const typed = useQuery({ queryKey: ['admin', 'typed'], queryFn: () => get<Typed[]>('/admin/worker-companies') });
-  const allMaster = useQuery({ queryKey: ['admin', 'master', ''], queryFn: () => get<Master[]>('/admin/company-master'), enabled: tab === 'typed' });
 
   const [editing, setEditing] = useState<Master | 'new' | null>(null);
   const [form, setForm] = useState<Form>(blank);
@@ -60,14 +61,22 @@ export default function CompanyMaster() {
   const [merging, setMerging] = useState<Typed | null>(null);
   const [mergeId, setMergeId] = useState('');
   const [ignoring, setIgnoring] = useState<Typed | null>(null);
+  // The whole list, whatever is being searched: for merging, and to spot a name that is already there.
+  const allMaster = useQuery({ queryKey: ['admin', 'master', ''], queryFn: () => get<Master[]>('/admin/company-master'), enabled: tab === 'typed' || Boolean(editing) });
 
-  const save = useAction((f: Form) => (editing && editing !== 'new' ? put(`/admin/company-master/${editing.id}`, f) : post('/admin/company-master', f)), { success: 'Saved.', invalidate: REFRESH });
+  const save = useAction((f: Form) => (editing && editing !== 'new' ? put(`/admin/company-master/${editing.id}`, trimmed(f)) : post('/admin/company-master', trimmed(f))), { success: 'Saved.', invalidate: REFRESH });
   const remove = useAction((m: Master) => del(`/admin/company-master/${m.id}`), { success: 'Removed (hidden if workers already use it).', invalidate: REFRESH });
-  const addTyped = useAction((v: { typed: string } & Form) => post<{ linked: number }>('/admin/worker-companies/add', v), { success: (r) => `Added. ${r.linked} experience entries linked.`, invalidate: REFRESH });
+  const addTyped = useAction((v: { typed: string } & Form) => post<{ linked: number }>('/admin/worker-companies/add', { ...trimmed(v), typed: v.typed }), { success: (r) => `Added. ${r.linked} experience entries linked.`, invalidate: REFRESH });
   const merge = useAction((v: { typed: string; masterId: string }) => post<{ linked: number }>('/admin/worker-companies/merge', v), { success: (r) => `Merged. ${r.linked} experience entries linked.`, invalidate: REFRESH });
   const ignore = useAction((t: Typed) => post('/admin/worker-companies/ignore', { typed: t.name }), { success: 'Hidden from this list.', invalidate: REFRESH });
 
-  const bad = Object.values(errors(form)).some(Boolean);
+  // The same company may be listed once for each location, as the server allows.
+  const sameLocation = allMaster.data?.filter((m) => clean(m.location).toLowerCase() === clean(form.location).toLowerCase());
+  const taken = nameTaken(form.name, sameLocation, (m) => m.name, editing && editing !== 'new' ? editing.id : undefined)
+    ? (adding ? 'Already in the list for this location. Use Merge instead.' : 'Already in the list for this location.') : undefined;
+  const formErrors = errors(form, taken);
+  const bad = Object.values(formErrors).some(Boolean);
+  const open = (m: Master) => { setForm(formOf(m)); setEditing(m); };
   const columns = useMemo<Column<Master>[]>(() => [
     { key: 'name', header: 'Company', sort: (m) => m.name.toLowerCase(), cell: (m) => <span className="flex items-center gap-2 font-medium">{m.name}{!m.isActive && <Badge>Hidden</Badge>}</span> },
     { key: 'loc', header: 'Location', sort: (m) => m.location, cell: (m) => m.location || '—' },
@@ -87,10 +96,10 @@ export default function CompanyMaster() {
           <div className="border-b p-4"><SearchInput value={q} onChange={setQ} placeholder="Search name, location, HSN or GSTIN" className="sm:w-96" /></div>
           {master.isError ? <ErrorState error={master.error} onRetry={() => master.refetch()} /> : (
             <DataTable rows={master.data} columns={columns} rowKey={(m) => m.id} loading={master.isLoading}
-              onRowClick={(m) => { setForm({ name: m.name, hsnCode: m.hsnCode, gstin: m.gstin, location: m.location, isActive: m.isActive }); setEditing(m); }}
+              onRowClick={open}
               empty={<EmptyState icon="Domain" title="No companies" text={q ? 'Try a different search.' : 'Add the companies workers usually work at.'} />}
               actions={(m) => <Menu items={[
-                { label: 'Edit', icon: 'Edit', onSelect: () => { setForm({ name: m.name, hsnCode: m.hsnCode, gstin: m.gstin, location: m.location, isActive: m.isActive }); setEditing(m); } },
+                { label: 'Edit', icon: 'Edit', onSelect: () => open(m) },
                 { label: 'Remove', icon: 'Delete', danger: true, onSelect: () => setRemoving(m) },
               ]} />} />
           )}
@@ -118,17 +127,17 @@ export default function CompanyMaster() {
         </Card>
       )}
 
-      <Dialog open={Boolean(editing)} onOpenChange={(o) => !o && setEditing(null)} title={editing === 'new' ? 'Add company' : 'Edit company'}
-        footer={<><Button variant="ghost" onClick={() => setEditing(null)}>Cancel</Button><Button loading={save.isPending} disabled={bad} onClick={() => save.mutate(form, { onSuccess: () => setEditing(null) })}>Save</Button></>}>
-        <MasterFields form={form} setForm={setForm} />
+      <Dialog open={Boolean(editing)} onOpenChange={(o) => !o && setEditing(null)} dirty={changed(form, editing && editing !== 'new' ? formOf(editing) : blank)} title={editing === 'new' ? 'Add company' : 'Edit company'}
+        footer={<><DialogCancel /><Button loading={save.isPending} disabled={bad} onClick={() => save.mutate(form, { onSuccess: () => setEditing(null) })}>Save</Button></>}>
+        <MasterFields form={form} setForm={setForm} error={formErrors} />
       </Dialog>
-      <Dialog open={Boolean(adding)} onOpenChange={(o) => !o && setAdding(null)} title="Add to the list" description={`Every experience typed as "${adding?.name}" will be linked to it.`}
-        footer={<><Button variant="ghost" onClick={() => setAdding(null)}>Cancel</Button>
+      <Dialog open={Boolean(adding)} onOpenChange={(o) => !o && setAdding(null)} dirty={changed(form, { ...blank, name: adding?.name })} title="Add to the list" description={`Every experience typed as "${adding?.name}" will be linked to it.`}
+        footer={<><DialogCancel />
           <Button loading={addTyped.isPending} disabled={bad} onClick={() => adding && addTyped.mutate({ typed: adding.name, ...form }, { onSuccess: () => setAdding(null) })}>Add and link</Button></>}>
-        <MasterFields form={form} setForm={setForm} />
+        <MasterFields form={form} setForm={setForm} error={formErrors} />
       </Dialog>
-      <Dialog open={Boolean(merging)} onOpenChange={(o) => !o && setMerging(null)} title="Merge into a listed company" description={`"${merging?.name}" is the same as:`}
-        footer={<><Button variant="ghost" onClick={() => setMerging(null)}>Cancel</Button>
+      <Dialog open={Boolean(merging)} onOpenChange={(o) => !o && setMerging(null)} dirty={Boolean(mergeId)} title="Merge into a listed company" description={`"${merging?.name}" is the same as:`}
+        footer={<><DialogCancel />
           <Button loading={merge.isPending} disabled={!mergeId} onClick={() => merging && merge.mutate({ typed: merging.name, masterId: mergeId }, { onSuccess: () => setMerging(null) })}>Merge</Button></>}>
         <Field label="Company from the list">
           <Select value={mergeId} onChange={(e) => setMergeId(e.target.value)}>

@@ -4,7 +4,7 @@ import { PageHeader } from '@/components/page';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Dialog } from '@/components/ui/dialog';
+import { Dialog, DialogCancel, changed } from '@/components/ui/dialog';
 import { Confirm } from '@/components/ui/confirm';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -16,26 +16,40 @@ import { CategoryArt } from '@/components/category-art';
 import { useAction } from '@/app/queries';
 import { del, get, post, put } from '@/lib/api';
 import { titleCase } from '@/lib/format';
+import { hindiError, nameError, nameTaken, orderError, trimmed } from '@/lib/validate';
 import { cn } from '@/lib/utils';
 
 interface Category { id: string; nameEn: string; nameHi: string; icon: string; keywords: string[]; sortOrder: number; isActive: boolean }
-type Form = Omit<Category, 'id'>;
+/** The order is kept as typed text, so a wrong value can be shown and explained instead of being changed silently. */
+type Form = Omit<Category, 'id' | 'sortOrder'> & { sortOrder: string };
 const KEY = ['admin', 'categories'];
-const blank: Form = { nameEn: '', nameHi: '', icon: 'other', keywords: [], sortOrder: 0, isActive: true };
+const formOf = (c: Category): Form => ({ nameEn: c.nameEn, nameHi: c.nameHi, icon: c.icon, keywords: c.keywords, sortOrder: String(c.sortOrder), isActive: c.isActive });
+const blank: Form = { nameEn: '', nameHi: '', icon: 'other', keywords: [], sortOrder: '0', isActive: true };
 
 export default function Categories() {
   const { data, isLoading, isError, error, refetch } = useQuery({ queryKey: KEY, queryFn: () => get<{ items: Category[]; icons: string[] }>('/admin/categories') });
   const [editing, setEditing] = useState<Category | 'new' | null>(null);
   const [form, setForm] = useState<Form>(blank);
+  const [start, setStart] = useState<Form>(blank);
   const [kw, setKw] = useState('');
   const [removing, setRemoving] = useState<Category | null>(null);
-  const save = useAction((f: Form) => (editing && editing !== 'new' ? put(`/admin/categories/${editing.id}`, f) : post('/admin/categories', f)), { success: 'Category saved.', invalidate: [KEY] });
+  const save = useAction((f: Form) => {
+    const body = { ...trimmed(f), sortOrder: Number(f.sortOrder) };
+    return editing && editing !== 'new' ? put(`/admin/categories/${editing.id}`, body) : post('/admin/categories', body);
+  }, { success: 'Category saved.', invalidate: [KEY] });
   const remove = useAction((c: Category) => del(`/admin/categories/${c.id}`), { success: 'Category deleted. Its jobs are kept.', invalidate: [KEY] });
   const toggle = useAction((c: Category) => put(`/admin/categories/${c.id}`, { ...c, isActive: !c.isActive }), { invalidate: [KEY] });
 
   const open = (c: Category | 'new') => {
     setEditing(c); setKw('');
-    setForm(c === 'new' ? { ...blank, sortOrder: (data?.items.length ?? 0) * 10 } : { nameEn: c.nameEn, nameHi: c.nameHi, icon: c.icon, keywords: c.keywords, sortOrder: c.sortOrder, isActive: c.isActive });
+    const f = c === 'new' ? { ...blank, sortOrder: String(Math.min(999, (data?.items.length ?? 0) * 10)) } : formOf(c);
+    setForm(f); setStart(f);
+  };
+  const taken = nameTaken(form.nameEn, data?.items, (c) => c.nameEn, editing && editing !== 'new' ? editing.id : undefined);
+  const err = {
+    nameEn: nameError(form.nameEn, 'category name') ?? (taken ? 'This category already exists.' : undefined),
+    nameHi: hindiError(form.nameHi),
+    sortOrder: orderError(form.sortOrder),
   };
   const addKw = () => {
     const k = kw.trim();
@@ -67,13 +81,13 @@ export default function Categories() {
           </div>
         )}
 
-      <Dialog open={Boolean(editing)} onOpenChange={(o) => !o && setEditing(null)} title={editing === 'new' ? 'New category' : 'Edit category'} width="max-w-xl"
-        footer={<><Button variant="ghost" onClick={() => setEditing(null)}>Cancel</Button>
-          <Button loading={save.isPending} disabled={form.nameEn.trim().length < 2} onClick={() => save.mutate(form, { onSuccess: () => setEditing(null) })}>Save</Button></>}>
+      <Dialog open={Boolean(editing)} onOpenChange={(o) => !o && setEditing(null)} dirty={changed(form, start) || Boolean(kw.trim())} title={editing === 'new' ? 'New category' : 'Edit category'} width="max-w-xl"
+        footer={<><DialogCancel />
+          <Button loading={save.isPending} disabled={Object.values(err).some(Boolean)} onClick={() => save.mutate(form, { onSuccess: () => setEditing(null) })}>Save</Button></>}>
         <div className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Name (English)"><Input value={form.nameEn} onChange={(e) => setForm({ ...form, nameEn: e.target.value })} maxLength={40} /></Field>
-            <Field label="Name (Hindi)" optional><Input value={form.nameHi} onChange={(e) => setForm({ ...form, nameHi: e.target.value })} maxLength={40} lang="hi" /></Field>
+            <Field label="Name (English)" reserve error={form.nameEn ? err.nameEn : undefined}><Input value={form.nameEn} onChange={(e) => setForm({ ...form, nameEn: e.target.value })} maxLength={40} /></Field>
+            <Field label="Name (Hindi)" reserve optional error={err.nameHi}><Input value={form.nameHi} onChange={(e) => setForm({ ...form, nameHi: e.target.value })} maxLength={40} lang="hi" /></Field>
           </div>
           <div>
             <p className="mb-2 text-sm font-medium">Icon</p>
@@ -101,7 +115,7 @@ export default function Categories() {
             </div>
           )}
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Order" hint="Smaller numbers show first."><Input type="number" min={0} max={999} value={form.sortOrder} onChange={(e) => setForm({ ...form, sortOrder: Math.max(0, Math.min(999, Number(e.target.value) || 0)) })} /></Field>
+            <Field label="Order" hint="Smaller numbers show first." error={err.sortOrder}><Input inputMode="numeric" value={form.sortOrder} onChange={(e) => setForm({ ...form, sortOrder: e.target.value })} maxLength={6} /></Field>
             <label className="flex items-center gap-3 self-end pb-2 text-sm font-medium"><Switch checked={form.isActive} onCheckedChange={(v) => setForm({ ...form, isActive: v })} />Show in the app</label>
           </div>
         </div>

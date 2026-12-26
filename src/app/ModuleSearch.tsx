@@ -134,7 +134,7 @@ export function ModuleSearch() {
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center gap-2 truncate font-semibold">
-                        <Highlight text={p.label} q={q} />
+                        <span><Highlight text={p.label} q={q} /></span>
                         {current && <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">You are here</span>}
                       </span>
                       <span className="block truncate text-xs text-muted-foreground">{p.trail} · <span className="text-primary">{p.to}</span></span>

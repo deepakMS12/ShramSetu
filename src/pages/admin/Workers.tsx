@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useQuery, keepPreviousData } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { Icon } from '@/components/icons';
 import { PageHeader } from '@/components/page';
 import { Card, CardBody } from '@/components/ui/card';
@@ -15,6 +15,7 @@ import { ChipPicker } from '@/components/chip-picker';
 import { DataTable, type Column } from '@/components/data-table';
 import { EmptyState, ErrorState } from '@/components/states';
 import { WorkerProfileView } from '@/components/worker-profile';
+import { useList } from '@/app/useList';
 import { get } from '@/lib/api';
 import { num } from '@/lib/format';
 import type { NameCount, WorkerRow } from '@/lib/types';
@@ -33,11 +34,7 @@ export default function Workers() {
   const [showAll, setShowAll] = useState(false);
 
   const summary = useQuery({ queryKey: ['admin', 'workers', 'summary'], queryFn: () => get<{ total: number; skills: NameCount[]; cities: NameCount[] }>('/admin/workers/summary') });
-  const list = useQuery({
-    queryKey: ['admin', 'workers', 'list', skills, cities, verified, source, q],
-    queryFn: ({ signal }) => get<{ total: number; items: WorkerRow[] }>('/admin/workers', { skills, cities, verified, source, q }, signal),
-    placeholderData: keepPreviousData,
-  });
+  const list = useList<WorkerRow>(['admin', 'workers'], '/admin/workers', { skills, cities, verified, source, q });
 
   const columns = useMemo<Column<WorkerRow>[]>(() => [
     {
@@ -107,11 +104,13 @@ export default function Workers() {
             <option value="">Joined any way</option><option value="app">Signed up in the app</option><option value="uploaded">Uploaded by admin</option>
           </Select>
           <div className="flex-1" />
-          {list.data && <p className="text-sm text-muted-foreground">{num(list.data.total)} found{list.data.total > 200 ? ' (showing newest 200)' : ''}</p>}
+          {list.rows && list.total !== null && (
+            <p className="text-sm text-muted-foreground">{num(list.total)} found{list.capped && ` (only the newest ${num(list.rows.length)} are listed)`}</p>
+          )}
           {filtered && <Button variant="ghost" size="sm" icon="RestartAlt" onClick={() => { setSkills([]); setCities([]); setVerified(''); setSource(''); setQ(''); }}>Clear filters</Button>}
         </div>
-        {list.isError ? <ErrorState error={list.error} onRetry={() => list.refetch()} /> : (
-          <DataTable rows={list.data?.items} columns={columns} rowKey={(w) => w.id} loading={list.isLoading} onRowClick={setOpen}
+        {list.query.isError ? <ErrorState error={list.query.error} onRetry={() => list.query.refetch()} /> : (
+          <DataTable rows={list.rows} server={list.server} columns={columns} rowKey={(w) => w.id} loading={list.query.isLoading} onRowClick={setOpen}
             empty={<EmptyState icon="Engineering" title="No workers match" text="Try fewer filters." />} />
         )}
       </Card>

@@ -42,6 +42,8 @@ export interface NameCount { name: string; workers: number }
 export interface Verification {
   id: string; userId: string; name: string; subject: 'worker' | 'company'; idType: string | null; idLast4: string | null;
   documentUrl: string | null; submittedAt: number; status: string;
+  /** What the server read in the photo. Missing or null when it was not checked. */
+  docCheck?: 'matched' | 'mismatch' | 'manual' | null; docDetected?: string | null;
 }
 
 export interface Complaint {

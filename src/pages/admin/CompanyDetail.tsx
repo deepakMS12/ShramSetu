@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Card, CardBody, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Dialog } from '@/components/ui/dialog';
+import { Dialog, DialogCancel, changed } from '@/components/ui/dialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import { StatCard } from '@/components/stat-card';
 import { EmptyState, ErrorState } from '@/components/states';
@@ -14,7 +14,8 @@ import { JobDetails, JobStatusBadge } from '@/components/job-bits';
 import { Icon } from '@/components/icons';
 import { useAction } from '@/app/queries';
 import { get, put } from '@/lib/api';
-import { ago, salary } from '@/lib/format';
+import { ago, count, salary } from '@/lib/format';
+import { trimmed } from '@/lib/validate';
 import type { Branch, ClientCompany, Job, Team } from '@/lib/types';
 
 interface Detail { company: ClientCompany; branches: Branch[]; team: Team; jobs: Job[] }
@@ -25,9 +26,8 @@ export default function CompanyDetail() {
   const { data, isLoading, isError, error, refetch } = useQuery({ queryKey: key, queryFn: () => get<Detail>(`/admin/client-companies/${id}`) });
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState<CompanyFields>(companyFieldsOf());
-  const [tried, setTried] = useState(false);
   const [job, setJob] = useState<Job | null>(null);
-  const save = useAction((f: CompanyFields) => put(`/admin/client-companies/${id}`, f), { success: 'Company saved.', invalidate: [key, ['admin', 'companies']] });
+  const save = useAction((f: CompanyFields) => put(`/admin/client-companies/${id}`, trimmed(f)), { success: 'Company saved.', invalidate: [key, ['admin', 'companies']] });
   const refresh = [key, ['admin', 'companies']];
 
   if (isError) return <Card><ErrorState error={error} onRetry={() => refetch()} /></Card>;
@@ -46,7 +46,7 @@ export default function CompanyDetail() {
             <h1 className="flex flex-wrap items-center gap-2 text-2xl font-bold">{c.name}{c.verificationStatus === 'verified' && <Badge tone="positive"><Icon name="VerifiedUser" size={14} />Verified</Badge>}</h1>
             <p className="text-sm text-muted-foreground">{[c.industry, c.companySize && `${c.companySize} people`, c.city].filter(Boolean).join(' · ')}</p>
           </div>
-          <Button variant="outline" icon="Edit" onClick={() => { setForm(companyFieldsOf(c)); setTried(false); setEditing(true); }}>Edit details</Button>
+          <Button variant="outline" icon="Edit" onClick={() => { setForm(companyFieldsOf(c)); setEditing(true); }}>Edit details</Button>
         </div>
         {(c.address || c.contactEmail || c.contactPhone || c.gstin || c.website) && (
           <div className="flex flex-wrap gap-x-6 gap-y-2 border-t px-6 py-3.5 text-sm text-muted-foreground">
@@ -66,7 +66,7 @@ export default function CompanyDetail() {
         <StatCard label="Team" value={c.memberCount} icon="Groups" tone="violet" hint={c.pendingInvites ? `${c.pendingInvites} not logged in yet` : undefined} />
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         <BranchesPanel base={base} branches={data.branches} refresh={refresh} />
         <TeamPanel base={base} team={data.team} branches={data.branches} refresh={refresh} canInviteOwner />
       </div>
@@ -81,7 +81,7 @@ export default function CompanyDetail() {
                   <button type="button" onClick={() => setJob(j)} className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left hover:bg-accent/60">
                     <div className="min-w-0 flex-1"><p className="truncate font-medium">{j.title}</p>
                       <p className="truncate text-sm text-muted-foreground">{j.branchName ?? j.city} · {salary(j.salaryMin, j.salaryMax, j.salaryPeriod)}</p></div>
-                    <span className="hidden text-xs text-muted-foreground sm:block">{j.applicantCount} applicants · {ago(j.postedAt)}</span>
+                    <span className="hidden text-xs text-muted-foreground sm:block">{count(j.applicantCount, 'applicant')} · {ago(j.postedAt)}</span>
                     <JobStatusBadge status={j.status} />
                   </button>
                 </li>
@@ -91,10 +91,10 @@ export default function CompanyDetail() {
         </CardBody>
       </Card>
 
-      <Dialog open={editing} onOpenChange={setEditing} variant="side" title="Edit company"
-        footer={<><Button variant="ghost" onClick={() => setEditing(false)}>Cancel</Button>
-          <Button loading={save.isPending} onClick={() => { setTried(true); if (!Object.keys(companyErrors(form)).length) save.mutate(form, { onSuccess: () => setEditing(false) }); }}>Save</Button></>}>
-        <CompanyForm value={form} onChange={setForm} showErrors={tried} />
+      <Dialog open={editing} onOpenChange={setEditing} variant="side" dirty={changed(form, companyFieldsOf(c))} title="Edit company"
+        footer={<><DialogCancel />
+          <Button loading={save.isPending} disabled={Object.keys(companyErrors(form)).length > 0} onClick={() => save.mutate(form, { onSuccess: () => setEditing(false) })}>Save</Button></>}>
+        <CompanyForm value={form} onChange={setForm} showErrors />
       </Dialog>
       <Dialog open={Boolean(job)} onOpenChange={(o) => !o && setJob(null)} variant="side" title={job?.title ?? ''} description={c.name}>
         {job && <JobDetails job={job} />}
