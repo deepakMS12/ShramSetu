@@ -1,5 +1,12 @@
 // Display helpers. All text that comes from users is rendered by React (escaped), never as HTML.
-import { formatDistanceToNowStrict, format } from 'date-fns';
+import { formatDistanceToNowStrict, format as formatDate } from 'date-fns';
+import { hi } from 'date-fns/locale/hi';
+import { hindi, t } from '@/i18n';
+
+const locale = hindi ? hi : undefined;
+/** Dates use 1, 2, 3 in both languages, like every other number in the panel. */
+const digits = (s: string) => s.replace(/[०-९]/g, (d) => String(d.charCodeAt(0) - 0x966));
+const format = (d: Date, pattern: string) => digits(formatDate(d, pattern, { locale }));
 
 const inr = new Intl.NumberFormat('en-IN');
 const compact = new Intl.NumberFormat('en-IN', { notation: 'compact', maximumFractionDigits: 1 });
@@ -9,7 +16,7 @@ export const compactNum = (n: number | null | undefined) => compact.format(Numbe
 export const rupees = (n: number | null | undefined) => `₹${inr.format(Number(n ?? 0))}`;
 
 /** The word for a number: "person" for 1, "people" otherwise. Without `many`, an s is added. */
-export const plural = (n: number | null | undefined, one: string, many = `${one}s`) => (Number(n ?? 0) === 1 ? one : many);
+export const plural = (n: number | null | undefined, one: string, many = `${one}s`) => t(Number(n ?? 0) === 1 ? one : many);
 /** "1 person", "3,688 people" */
 export const count = (n: number | null | undefined, one: string, many?: string) => `${num(n)} ${plural(n, one, many)}`;
 
@@ -26,9 +33,9 @@ export function fullAddress(p: { address?: string | null; city?: string | null; 
 
 const PERIOD: Record<string, string> = { hour: 'hour', day: 'day', week: 'week', month: 'month', year: 'year' };
 export function salary(min?: number | null, max?: number | null, period?: string | null) {
-  if (!min && !max) return 'Not shown';
+  if (!min && !max) return t('Not shown');
   const range = max && max !== min ? `${rupees(min)} – ${rupees(max)}` : rupees(min || max);
-  return `${range} / ${PERIOD[period ?? ''] ?? 'month'}`;
+  return `${range} / ${t(PERIOD[period ?? ''] ?? 'month')}`;
 }
 
 const toDate = (v: number | string | Date) => (v instanceof Date ? v : new Date(typeof v === 'string' && /^\d+$/.test(v) ? Number(v) : v));
@@ -37,7 +44,7 @@ const toDate = (v: number | string | Date) => (v instanceof Date ? v : new Date(
 export function ago(v?: number | string | Date | null) {
   if (v == null || v === '') return '—';
   const d = toDate(v);
-  return Number.isNaN(d.getTime()) ? '—' : `${formatDistanceToNowStrict(d)} ago`;
+  return Number.isNaN(d.getTime()) ? '—' : `${digits(formatDistanceToNowStrict(d, { locale }))} ${hindi ? 'पहले' : 'ago'}`;
 }
 
 /** "14 Dec 2026, 10:30" */
@@ -52,6 +59,9 @@ export function dateOnly(v?: number | string | Date | null) {
   const d = toDate(v);
   return Number.isNaN(d.getTime()) ? '—' : format(d, 'd MMM yyyy');
 }
+
+/** A calendar date from the server ("2027-01-05"), whatever the time zone of this computer. */
+export const calendarDate = (iso: string) => format(new Date(`${iso}T00:00:00`), 'd MMM yyyy');
 
 export const initials = (name?: string | null) =>
   (name || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? '').join('') || '?';

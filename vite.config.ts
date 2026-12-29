@@ -8,7 +8,7 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
   const target = env.VITE_API_TARGET || 'https://shramsetu-api.mscorpres.com';
   return {
-    plugins: [react()],
+    plugins: [react({ jsxImportSource: '@/i18n' })], // adds Hindi to every text, see src/i18n,
     resolve: { alias: { '@': path.resolve(__dirname, './src') } },
     server: { proxy: { '/api': { target, changeOrigin: true, secure: true } } },
     build: {

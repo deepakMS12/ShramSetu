@@ -102,8 +102,9 @@ const ROLE_HELP: Record<Exclude<TeamRole, 'owner'>, string> = {
 };
 type InviteForm = { fullName: string; phone: string; email: string; role: TeamRole; branchId: string };
 
-export function TeamPanel({ base, team, branches, refresh, canInviteOwner = false, canEdit = true }: {
-  base: string; team: Team; branches: Branch[]; refresh: QueryKey[]; canInviteOwner?: boolean; canEdit?: boolean;
+/** `onlyRecruiters`: a branch manager, who adds and removes recruiters of their own branch and nothing else. */
+export function TeamPanel({ base, team, branches, refresh, canInviteOwner = false, canEdit = true, onlyRecruiters = false }: {
+  base: string; team: Team; branches: Branch[]; refresh: QueryKey[]; canInviteOwner?: boolean; canEdit?: boolean; onlyRecruiters?: boolean;
 }) {
   const head = branches.find((b) => b.isHead) ?? branches[0];
   const fresh = (): InviteForm => ({ fullName: '', phone: '', email: '', role: 'recruiter', branchId: head?.id ?? '' });
@@ -120,7 +121,8 @@ export function TeamPanel({ base, team, branches, refresh, canInviteOwner = fals
   const update = useAction((v: { m: TeamMember; role: TeamRole; branchId: string }) => patch(`${base}/members/${v.m.id}`, { role: v.role, branchId: v.branchId }), { success: 'Saved.', invalidate: refresh });
   const remove = useAction((m: TeamMember) => del(`${base}/members/${m.id}`), { success: 'Removed from the team.', invalidate: refresh });
 
-  const roles: TeamRole[] = canInviteOwner && !team.members.some((m) => m.role === 'owner') && !team.invites.some((i) => i.role === 'owner')
+  const mayManage = (role: TeamRole) => canEdit && (!onlyRecruiters || role === 'recruiter');
+  const roles: TeamRole[] = onlyRecruiters ? ['recruiter'] : canInviteOwner && !team.members.some((m) => m.role === 'owner') && !team.invites.some((i) => i.role === 'owner')
     ? ['owner', 'branch_manager', 'recruiter'] : ['branch_manager', 'recruiter'];
   const bad = { fullName: wordsError(form.fullName, 'name'), phone: mobileError(form.phone), email: emailError(form.email) };
   const canSend = (form.phone || form.email) && !Object.values(bad).some(Boolean) && form.branchId;
@@ -145,8 +147,8 @@ export function TeamPanel({ base, team, branches, refresh, canInviteOwner = fals
                   <Badge tone={m.role === 'owner' ? 'primary' : 'outline'}>{m.roleLabel}</Badge>
                   {m.branchName && <p className="mt-1 text-xs text-muted-foreground">{m.branchName}</p>}
                 </div>
-                {canEdit && m.role !== 'owner' && <Menu items={[
-                  { label: 'Change role or branch', icon: 'ManageAccounts', onSelect: () => { setMoving(m); setMove(moveOf(m)); } },
+                {mayManage(m.role) && m.role !== 'owner' && <Menu items={[
+                  { label: 'Change role or branch', icon: 'ManageAccounts', onSelect: () => { setMoving(m); setMove(moveOf(m)); }, hidden: onlyRecruiters },
                   { label: 'Remove from team', icon: 'PersonRemove', danger: true, onSelect: () => setRemoving(m) },
                 ]} />}
               </li>
@@ -159,7 +161,7 @@ export function TeamPanel({ base, team, branches, refresh, canInviteOwner = fals
                   <p className="truncate text-sm text-muted-foreground">Not logged in yet · {[i.phone, i.email].filter(Boolean).join(' · ')}</p>
                 </div>
                 <div className="hidden text-right sm:block"><Badge tone="warning">{i.roleLabel}</Badge>{i.branchName && <p className="mt-1 text-xs text-muted-foreground">{i.branchName}</p>}</div>
-                {canEdit && <Menu items={[{ label: 'Cancel invitation', icon: 'Close', danger: true, onSelect: () => setCancelling(i) }]} />}
+                {mayManage(i.role) && <Menu items={[{ label: 'Cancel invitation', icon: 'Close', danger: true, onSelect: () => setCancelling(i) }]} />}
               </li>
             ))}
           </ul>

@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import * as D from '@radix-ui/react-dialog';
 import { Icon, type IconName } from '@/components/icons';
 import { HUE, type Hue } from '@/lib/palette';
+import { t } from '@/i18n';
 import { cn } from '@/lib/utils';
 import { useVisibleNav } from './useVisibleNav';
 
@@ -23,8 +24,8 @@ const norm = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
 
 /** Best matches first: label start, then a word in the label, then anywhere else. Every typed word must match. */
 function rank(p: Page, q: string) {
-  const label = norm(p.label);
-  const rest = norm(`${p.trail} ${p.keywords} ${p.to}`);
+  const label = norm(t(p.label));
+  const rest = norm(`${p.label} ${t(p.trail)} ${p.trail} ${p.keywords} ${p.to}`);
   const words = q.split(' ');
   if (!words.every((w) => label.includes(w) || rest.includes(w) || p.id.startsWith(w))) return -1;
   if (p.id === q) return 0;
@@ -134,7 +135,7 @@ export function ModuleSearch() {
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center gap-2 truncate font-semibold">
-                        <span><Highlight text={p.label} q={q} /></span>
+                        <span><Highlight text={t(p.label)} q={q} /></span>
                         {current && <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">You are here</span>}
                       </span>
                       <span className="block truncate text-xs text-muted-foreground">{p.trail} · <span className="text-primary">{p.to}</span></span>
@@ -154,7 +155,7 @@ export function ModuleSearch() {
 
           <div className="hidden items-center gap-4 border-t bg-background/60 px-4 py-2.5 text-xs text-muted-foreground sm:flex">
             <span><kbd className="font-sans font-semibold">↑ ↓</kbd> Move</span>
-            <span><kbd className="font-sans font-semibold">Enter</kbd> Open</span>
+            <span><kbd className="font-sans font-semibold">Enter</kbd> Open page</span>
             <span><kbd className="font-sans font-semibold">Esc</kbd> Close</span>
             <span className="ml-auto"><kbd className="font-sans font-semibold">/</kbd> or <kbd className="font-sans font-semibold">Ctrl K</kbd> to search</span>
           </div>

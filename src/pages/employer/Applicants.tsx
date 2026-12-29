@@ -14,12 +14,13 @@ import { Segmented } from '@/components/ui/tabs';
 import { SearchInput } from '@/components/search-input';
 import { DataTable, type Column } from '@/components/data-table';
 import { EmptyState, ErrorState } from '@/components/states';
-import { AppStatusBadge } from '@/components/job-bits';
+import { AppStatusBadge, JoiningBadge } from '@/components/job-bits';
 import { WorkerProfileView } from '@/components/worker-profile';
 import { Icon } from '@/components/icons';
 import { useAction } from '@/app/queries';
 import { get, patch, post } from '@/lib/api';
-import { ago } from '@/lib/format';
+import { ago, calendarDate } from '@/lib/format';
+import { isMobile, mobileDigits } from '@/lib/validate';
 import type { Applicant, ApplicationStatus, Job } from '@/lib/types';
 
 type Filter = 'all' | Exclude<ApplicationStatus, 'withdrawn'>;
@@ -31,6 +32,21 @@ function defaultSlot() {
   const d = new Date(); d.setDate(d.getDate() + 1); d.setHours(11, 0, 0, 0);
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 }
+
+/** Local calendar day as "2027-01-05", some days from today. */
+function localDay(plus = 0) {
+  const d = new Date(); d.setDate(d.getDate() + plus);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
+
+/** "Selected" alone does not say if the worker will come, so the worker's answer stands beside it. */
+const Status = ({ a }: { a: Applicant }) => (
+  <span className="inline-flex flex-wrap items-center gap-1.5"><AppStatusBadge status={a.status} />{a.status === 'selected' && <JoiningBadge status={a.offer?.status ?? 'not_sent'} />}</span>
+);
+
+const Contact = ({ worker }: { worker: Applicant['worker'] }) => (worker.phone || worker.email ? (
+  <span className="block text-sm">{worker.phone && <span className="block whitespace-nowrap">{worker.phone}</span>}{worker.email && <span className="block max-w-[200px] truncate text-xs text-muted-foreground">{worker.email}</span>}</span>
+) : <span className="text-xs text-muted-foreground">After shortlisting</span>);
 
 export default function Applicants() {
   const [params, setParams] = useSearchParams();
@@ -46,6 +62,9 @@ export default function Applicants() {
   const [open, setOpen] = useState<Applicant | null>(null);
   const [rejecting, setRejecting] = useState<Applicant | null>(null);
   const [interview, setInterview] = useState<Applicant | null>(null);
+  const [offering, setOffering] = useState<Applicant | null>(null);
+  const [joining, setJoining] = useState({ date: '', name: '', phone: '' });
+  const [triedOffer, setTriedOffer] = useState(false);
   const [slot, setSlot] = useState({ when: defaultSlot(), mode: 'in_person' as Mode, place: '', notes: '' });
 
   // Opened from the dashboard with ?open=<application id>
@@ -55,12 +74,31 @@ export default function Applicants() {
   }, [params, list.data]);
 
   const setAppStatus = useAction((v: { a: Applicant; status: 'under_review' | 'shortlisted' | 'selected' | 'rejected' }) => patch(`/applications/${v.a.id}/status`, { status: v.status }), {
-    success: (_r, v) => ({ under_review: 'Moved to under review.', shortlisted: `${v.a.worker.name} is shortlisted. You can now see their contact details.`, selected: `${v.a.worker.name} is selected. They have been told.`, rejected: 'Marked as not selected. They have been told.' }[v.status]),
+    success: (_r, v) => ({ under_review: 'Moved to under review.', shortlisted: `${v.a.worker.name} is shortlisted.`, selected: `${v.a.worker.name} is selected. They have been told.`, rejected: 'Marked as not selected. They have been told.' }[v.status]),
     invalidate: REFRESH,
   });
   const schedule = useAction((v: { a: Applicant }) => post(`/applications/${v.a.id}/interview`, {
     scheduledAt: new Date(slot.when).getTime(), mode: slot.mode, locationOrLink: slot.place.trim(), notes: slot.notes.trim() || null,
   }), { success: 'Interview set. The worker gets a notification with the details.', invalidate: REFRESH });
+
+  const sendOffer = useAction((v: { a: Applicant }) => post<Applicant>(`/applications/${v.a.id}/offer`, {
+    joiningDate: joining.date, contactName: joining.name.trim(), contactPhone: joining.phone,
+  }), { success: (_r, v) => `Sent to ${v.a.worker.name}. You will see the reply here.`, invalidate: REFRESH });
+  const startOffer = (a: Applicant) => {
+    setJoining({ date: a.offer && a.offer.joiningDate >= localDay() ? a.offer.joiningDate : '', name: a.offer?.contactName ?? '', phone: a.offer ? mobileDigits(a.offer.contactPhone) : '' });
+    setTriedOffer(false);
+    setOffering(a);
+  };
+  const offerErr = {
+    date: !joining.date ? 'Choose the joining date.' : joining.date < localDay() ? 'Choose today or a later date.' : joining.date > localDay(365) ? 'Choose a date within one year.' : undefined,
+    name: joining.name.trim().length < 2 || !/^[\p{L}\p{M}][\p{L}\p{M} .'’-]*$/u.test(joining.name.trim()) ? 'Enter the name, letters only.' : undefined,
+    phone: isMobile(joining.phone) ? undefined : 'Enter a valid 10-digit mobile.',
+  };
+  const submitOffer = () => {
+    setTriedOffer(true);
+    if (!offering || Object.values(offerErr).some(Boolean)) return;
+    sendOffer.mutate({ a: offering }, { onSuccess: (r) => { setOffering(null); setOpen((o) => (o && o.id === r.id ? { ...o, status: r.status, offer: r.offer } : o)); } });
+  };
 
   const act = (a: Applicant, s: 'under_review' | 'shortlisted' | 'selected' | 'rejected') =>
     setAppStatus.mutate({ a, status: s }, { onSuccess: () => setOpen((o) => (o && o.id === a.id ? { ...o, status: s } : o)) });
@@ -79,15 +117,16 @@ export default function Applicants() {
       ),
     },
     { key: 'job', header: 'Job', hideBelow: 'md', cell: (a) => a.jobTitle },
+    { key: 'contact', header: 'Contact', hideBelow: 'md', cell: (a) => <Contact worker={a.worker} /> },
     { key: 'skills', header: 'Skills', hideBelow: 'lg', cell: (a) => <div className="flex max-w-[220px] flex-wrap gap-1">{a.worker.skills.slice(0, 3).map((s) => <Badge key={s} tone="outline">{s}</Badge>)}</div> },
     { key: 'when', header: 'Applied', sort: (a) => a.appliedAt, hideBelow: 'sm', cell: (a) => <span className="whitespace-nowrap text-muted-foreground">{ago(a.appliedAt)}</span> },
-    { key: 'status', header: 'Status', cell: (a) => <AppStatusBadge status={a.status} /> },
+    { key: 'status', header: 'Status', cell: (a) => <Status a={a} /> },
   ], []);
 
   const final = (a: Applicant) => a.status === 'selected' || a.status === 'rejected';
   return (
     <>
-      <PageHeader title="Applicants" icon="HowToReg" description="Shortlist people to see their contact details, then set up an interview." />
+      <PageHeader title="Applicants" icon="HowToReg" description="Call or shortlist people, set up an interview, then send joining details to the ones you select." />
       <Card>
         <div className="space-y-3 border-b p-4">
           <div className="flex flex-col gap-3 sm:flex-row">
@@ -109,19 +148,32 @@ export default function Applicants() {
 
       <Dialog open={Boolean(open)} onOpenChange={(o) => { if (!o) { setOpen(null); if (params.get('open')) setParams(jobId ? { job: jobId } : {}); } }} variant="side" width="sm:max-w-2xl"
         title={open?.worker.name ?? ''} description={open ? `Applied for ${open.jobTitle} · ${ago(open.appliedAt)}` : undefined}
-        footer={open && !final(open) && (
+        footer={open?.status === 'selected' && open.offer?.status !== 'interested' ? (
+          <Button icon="Handshake" onClick={() => startOffer(open)}>{!open.offer ? 'Send joining details' : open.offer.status === 'waiting' ? 'Change joining details' : 'Send again with a new date'}</Button>
+        ) : open && !final(open) && (
           <>
             <Button variant="danger-ghost" icon="Block" onClick={() => setRejecting(open)}>Not selected</Button>
             {open.status === 'applied' && <Button variant="outline" onClick={() => act(open, 'under_review')}>Under review</Button>}
             {(open.status === 'applied' || open.status === 'under_review') && <Button variant="tonal" icon="Star" loading={setAppStatus.isPending} onClick={() => act(open, 'shortlisted')}>Shortlist</Button>}
             {(open.status === 'shortlisted' || open.status === 'interview_scheduled') && <Button variant="outline" icon="Event" onClick={() => { setSlot({ when: defaultSlot(), mode: 'in_person', place: '', notes: '' }); setInterview(open); }}>{open.status === 'interview_scheduled' ? 'Change interview' : 'Set interview'}</Button>}
-            {(open.status === 'shortlisted' || open.status === 'interview_scheduled') && <Button icon="Handshake" loading={setAppStatus.isPending} onClick={() => act(open, 'selected')}>Select</Button>}
+            {(open.status === 'shortlisted' || open.status === 'interview_scheduled') && <Button icon="Handshake" loading={setAppStatus.isPending} onClick={() => startOffer(open)}>Select</Button>}
           </>
         )}>
         {open && (
           <div className="space-y-6">
-            <div className="flex flex-wrap items-center gap-2"><AppStatusBadge status={open.status} />
+            <div className="flex flex-wrap items-center gap-2"><Status a={open} />
               {open.resumeUrl && <a href={open.resumeUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"><Icon name="Description" size={16} />Resume (PDF)</a>}</div>
+            {open.status === 'selected' && open.offer && (
+              <div className="rounded-lg border p-4 text-sm">
+                <p className="mb-2 font-semibold">Joining details</p>
+                <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-3">
+                  <div><dt className="text-xs text-muted-foreground">Joining date</dt><dd className="font-medium">{calendarDate(open.offer.joiningDate)}</dd></div>
+                  <div><dt className="text-xs text-muted-foreground">Contact person</dt><dd className="font-medium">{open.offer.contactName}</dd></div>
+                  <div><dt className="text-xs text-muted-foreground">Mobile number</dt><dd className="font-medium">{open.offer.contactPhone}</dd></div>
+                </dl>
+                <p className="mt-3 text-xs text-muted-foreground">{open.offer.repliedAt ? `Replied ${ago(open.offer.repliedAt)}` : `Sent ${ago(open.offer.sentAt)}`}</p>
+              </div>
+            )}
             {open.coverNote && <div className="rounded-lg border-l-4 border-primary bg-primary-soft/40 p-4 text-sm"><p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Their message</p>{open.coverNote}</div>}
             <WorkerProfileView key={`${open.id}-${open.status}`} id={open.worker.id} />
           </div>
@@ -139,6 +191,16 @@ export default function Applicants() {
             <Input value={slot.place} onChange={(e) => setSlot({ ...slot, place: e.target.value })} maxLength={300} />
           </Field>
           <Field label="Notes for the worker" optional><Textarea value={slot.notes} onChange={(e) => setSlot({ ...slot, notes: e.target.value })} maxLength={300} placeholder="e.g. Bring your ID card" /></Field>
+        </div>
+      </Dialog>
+
+      <Dialog open={Boolean(offering)} onOpenChange={(o) => !o && setOffering(null)} title="Joining details" description={offering ? `${offering.worker.name} · ${offering.jobTitle}` : undefined}
+        footer={<><Button variant="ghost" onClick={() => setOffering(null)}>Cancel</Button><Button icon="Send" loading={sendOffer.isPending} onClick={submitOffer}>Send to worker</Button></>}>
+        <div className="space-y-4">
+          <p className="text-sm text-muted-foreground">The worker is marked as selected and answers in the app: Interested or Not interested.</p>
+          <Field label="Joining date" error={triedOffer ? offerErr.date : undefined}><Input type="date" value={joining.date} min={localDay()} max={localDay(365)} onChange={(e) => setJoining({ ...joining, date: e.target.value })} /></Field>
+          <Field label="Contact person" error={triedOffer ? offerErr.name : undefined}><Input icon="Person" value={joining.name} onChange={(e) => setJoining({ ...joining, name: e.target.value })} maxLength={100} placeholder="Whom to ask for on the first day" /></Field>
+          <Field label="Mobile number" error={triedOffer ? offerErr.phone : undefined}><Input icon="Call" inputMode="tel" value={joining.phone} onChange={(e) => setJoining({ ...joining, phone: e.target.value.replace(/[^\d+]/g, '').slice(0, 13) })} placeholder="98xxxxxxxx" /></Field>
         </div>
       </Dialog>
 

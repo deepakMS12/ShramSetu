@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ErrorState } from '@/components/states';
 import { CompanyForm, companyErrors, companyFieldsOf, type CompanyFields } from '@/components/company-form';
+import { LogoPicker } from '@/components/company-logo';
 import { useAction } from '@/app/queries';
 import { useMyCompany } from '@/app/useMyCompany';
 import { put } from '@/lib/api';
@@ -28,6 +29,7 @@ export default function CompanyProfile() {
         actions={<Badge tone={v === 'verified' ? 'positive' : v === 'rejected' ? 'negative' : 'warning'} className="text-sm">{v === 'verified' ? 'Verified company' : v === 'rejected' ? 'Not verified' : 'Verification pending'}</Badge>} />
       <Card className="max-w-3xl">
         <CardBody className="pt-6">
+          <div className="mb-6 border-b pb-6"><LogoPicker src={mine.company.logoUrl} path="/companies/me/logo" refresh={[['me', 'company'], ['me', 'jobs']]} /></div>
           <CompanyForm value={form} onChange={setForm} showErrors={tried} />
           <div className="mt-6 flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setForm(companyFieldsOf(mine.company))}>Undo changes</Button>

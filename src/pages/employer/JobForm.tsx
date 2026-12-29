@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { PageHeader } from '@/components/page';
@@ -15,25 +15,30 @@ import { Icon } from '@/components/icons';
 import { useAction } from '@/app/queries';
 import { useMyCompany } from '@/app/useMyCompany';
 import { get, post, put } from '@/lib/api';
-import { salary } from '@/lib/format';
+import { hindi } from '@/i18n';
+import { count, salary } from '@/lib/format';
+import { RANGES, experienceLabel } from '@/lib/experience';
 import type { Branch, Job } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
 interface Category { id: string; nameEn: string; nameHi: string; icon: string }
 interface Form {
   title: string; categoryId: string; jobType: string; salaryMin: string; salaryMax: string; salaryPeriod: string; openings: string;
-  experienceYears: string; branchId: string; city: string; address: string; pincode: string; workingHours: string;
+  experienceYears: string; experienceRange: string; branchId: string; city: string; address: string; pincode: string; workingHours: string;
   skills: string[]; benefits: string[]; description: string; isUrgent: boolean;
 }
-const blank: Form = { title: '', categoryId: '', jobType: 'full_time', salaryMin: '', salaryMax: '', salaryPeriod: 'month', openings: '1', experienceYears: '0',
+const blank: Form = { title: '', categoryId: '', jobType: 'full_time', salaryMin: '', salaryMax: '', salaryPeriod: 'month', openings: '1', experienceYears: '0', experienceRange: 'fresher',
   branchId: '', city: '', address: '', pincode: '', workingHours: '', skills: [], benefits: [], description: '', isUrgent: false };
 const fromJob = (j: Job): Form => ({
   title: j.title, categoryId: j.categoryId ?? '', jobType: j.jobType, salaryMin: String(j.salaryMin ?? ''), salaryMax: j.salaryMax && j.salaryMax !== j.salaryMin ? String(j.salaryMax) : '',
-  salaryPeriod: j.salaryPeriod, openings: String(j.openings), experienceYears: String(j.experienceYears ?? 0), branchId: j.branchId ?? '', city: j.city, address: j.address,
+  salaryPeriod: j.salaryPeriod, openings: String(j.openings), experienceYears: String(j.experienceYears ?? 0), experienceRange: j.experienceRange ?? '', branchId: j.branchId ?? '', city: j.city, address: j.address,
   pincode: j.pincode ?? '', workingHours: j.workingHours, skills: j.skills, benefits: j.benefits, description: j.description, isUrgent: j.isUrgent,
 });
 const TYPES = [['full_time', 'Full time'], ['part_time', 'Part time'], ['contract', 'Contract'], ['daily_wage', 'Daily wage'], ['internship', 'Internship']];
 const BENEFITS = ['PF and ESI', 'Free food', 'Stay provided', 'Transport', 'Overtime pay', 'Weekly advance', 'Uniform', 'Bonus'];
+
+/** "Head Office, Noida", or "Noida Plant (Head office)" when the head office has a name of its own. */
+const branchLabel = (b: Branch) => [b.isHead && !/head\s*office/i.test(b.name) ? `${b.name} (Head office)` : b.name, b.name.toLowerCase().includes(b.city.toLowerCase()) ? '' : b.city].filter(Boolean).join(', ');
 
 function check(f: Form) {
   const e: Partial<Record<keyof Form, string>> = {};
@@ -67,15 +72,24 @@ export default function JobForm() {
   const job = useQuery({ queryKey: ['job', source], queryFn: () => get<Job>(`/jobs/${source}`), enabled: Boolean(source) });
   const cats = useQuery({ queryKey: ['categories'], queryFn: () => get<Category[]>('/categories'), staleTime: 10 * 60_000 });
   const skills = useQuery({ queryKey: ['skills'], queryFn: () => get<{ name: string }[]>('/skills'), staleTime: 30 * 60_000 });
-  const branches = useQuery({ queryKey: ['me', 'branches'], queryFn: () => get<Branch[]>('/companies/me/branches'), enabled: mine.isOwner });
+  const branches = useQuery({ queryKey: ['me', 'branches'], queryFn: () => get<Branch[]>('/companies/me/branches') });
   const skillNames = useMemo(() => skills.data?.map((s) => s.name) ?? [], [skills.data]);
 
   useEffect(() => {
     if (job.data && !loaded) { setForm(fromJob(job.data)); setLoaded(true); }
   }, [job.data, loaded]);
-  useEffect(() => { // new jobs start at the person's own branch city
-    if (!source && mine.company && !form.city) setForm((f) => ({ ...f, city: mine.company!.city }));
-  }, [source, mine.company, form.city]);
+  const head = branches.data?.find((b) => b.isHead) ?? branches.data?.[0];
+  const placed = useRef(false);
+  useEffect(() => { // new jobs start at the head office (owner) or at the person's own branch
+    if (source || placed.current || !head) return;
+    placed.current = true;
+    setForm((f) => ({ ...f, branchId: head.id, city: f.city || head.city, address: f.address || head.address, pincode: f.pincode || head.pincode || '' }));
+  }, [source, head]);
+  /** Another branch fills its own address. Nothing of the earlier branch is left behind. */
+  const pickBranch = (id: string) => {
+    const b = branches.data?.find((x) => x.id === id);
+    if (b) setForm((f) => ({ ...f, branchId: id, city: b.city, address: b.address, pincode: b.pincode || '' }));
+  };
 
   const save = useAction((body: object) => (id ? put<Job>(`/companies/me/jobs/${id}`, body) : post<Job>('/companies/me/jobs', body)), {
     success: id ? 'Changes sent for a quick check. The job is back live once approved.' : 'Job sent for a quick check. It goes live once approved.',
@@ -91,7 +105,7 @@ export default function JobForm() {
     save.mutate({
       title: form.title.trim(), description: form.description.trim(), jobType: form.jobType, salaryMin: Number(form.salaryMin), salaryMax: Number(form.salaryMax || 0),
       salaryPeriod: form.salaryPeriod, city: form.city.trim(), address: form.address.trim(), skills: form.skills, benefits: form.benefits,
-      experienceYears: Number(form.experienceYears) || 0, workingHours: form.workingHours.trim(), openings: Number(form.openings) || 1, isUrgent: form.isUrgent,
+      experienceYears: Number(form.experienceYears) || 0, experienceRange: form.experienceRange || null, workingHours: form.workingHours.trim(), openings: Number(form.openings) || 1, isUrgent: form.isUrgent,
       branchId: form.branchId || null, categoryId: form.categoryId || null, pincode: form.pincode,
     }, { onSuccess: () => nav('/jobs') });
   };
@@ -115,7 +129,7 @@ export default function JobForm() {
                   {cats.data?.map((c) => (
                     <button key={c.id} type="button" role="radio" aria-checked={form.categoryId === c.id} onClick={() => set('categoryId', form.categoryId === c.id ? '' : c.id)}
                       className={cn('flex flex-col items-center gap-1.5 rounded-xl border p-2.5 text-xs font-medium transition', form.categoryId === c.id ? 'border-primary bg-primary-soft/60 ring-1 ring-primary' : 'hover:border-primary/40 hover:bg-accent/50')}>
-                      <CategoryArt icon={c.icon} size={36} />{c.nameEn}
+                      <CategoryArt icon={c.icon} size={36} />{hindi && c.nameHi ? c.nameHi : c.nameEn}
                     </button>
                   ))}
                 </div>
@@ -124,8 +138,10 @@ export default function JobForm() {
             <div className="grid gap-4 sm:grid-cols-3">
               <Field label="Job type"><Select value={form.jobType} onChange={(e) => set('jobType', e.target.value)}>{TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></Field>
               <Field label="Openings" error={show('openings')}><Input inputMode="numeric" value={form.openings} onChange={num('openings')} /></Field>
-              <Field label="Experience needed"><Select value={form.experienceYears} onChange={(e) => set('experienceYears', e.target.value)}>
-                <option value="0">Freshers welcome</option>{[1, 2, 3, 5, 8, 10].map((y) => <option key={y} value={y}>{y}+ years</option>)}</Select></Field>
+              <Field label="Experience needed"><Select value={form.experienceRange} onChange={(e) => set('experienceRange', e.target.value)}>
+                {/* A job from before ranges keeps its years until a range is chosen. */}
+                {job.data && !job.data.experienceRange && <option value="">{experienceLabel(job.data)}</option>}
+                {RANGES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></Field>
             </div>
             <Field label="Skills" error={show('skills')} hint="Workers with these skills see this job first."><TagInput value={form.skills} onChange={(v) => set('skills', v)} suggestions={skillNames} placeholder="Type a skill and press Enter" invalid={Boolean(show('skills'))} /></Field>
           </Section>
@@ -150,9 +166,9 @@ export default function JobForm() {
 
           <Section title="Where and when">
             {mine.isOwner && (branches.data?.length ?? 0) > 1 && (
-              <Field label="Branch" hint="The branch's team manages this job's applicants.">
-                <Select value={form.branchId} onChange={(e) => { const b = branches.data?.find((x) => x.id === e.target.value); setForm((f) => ({ ...f, branchId: e.target.value, city: b?.city || f.city, pincode: b?.pincode || f.pincode })); }}>
-                  <option value="">Head office</option>{branches.data?.filter((b) => !b.isHead).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+              <Field label="Branch" hint="Its address is filled in below. The branch's team manages this job's applicants.">
+                <Select value={form.branchId || head?.id} onChange={(e) => pickBranch(e.target.value)}>
+                  {branches.data?.map((b) => <option key={b.id} value={b.id}>{branchLabel(b)}</option>)}
                 </Select>
               </Field>
             )}
@@ -187,7 +203,7 @@ export default function JobForm() {
             <CardBody className="space-y-2.5 pt-4 text-sm">
               <p className="flex items-center gap-2"><Icon name="CurrencyRupee" size={18} className="text-primary" />{form.salaryMin ? salary(Number(form.salaryMin), Number(form.salaryMax || 0), form.salaryPeriod) : 'Salary'}</p>
               <p className="flex items-center gap-2"><Icon name="LocationOn" size={18} className="text-primary" />{form.city || 'City'}</p>
-              <p className="flex items-center gap-2"><Icon name="Groups" size={18} className="text-primary" />{form.openings || 1} opening{Number(form.openings) > 1 ? 's' : ''}</p>
+              <p className="flex items-center gap-2"><Icon name="Groups" size={18} className="text-primary" />{count(Number(form.openings) || 1, 'opening')}</p>
               {form.isUrgent && <p className="flex items-center gap-2 font-medium text-negative"><Icon name="LocalFireDepartment" size={18} />Urgent</p>}
               <Button size="lg" className="mt-3 w-full" icon="Send" loading={save.isPending} onClick={submit}>{id ? 'Save changes' : 'Send for review'}</Button>
               {tried && Object.keys(err).length > 0 && <p className="text-center text-xs text-negative">Fix the {Object.keys(err).length} highlighted field{Object.keys(err).length > 1 ? 's' : ''}.</p>}

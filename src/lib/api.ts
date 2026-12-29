@@ -118,8 +118,8 @@ async function send(path: string, o: Options): Promise<Response> {
   return fetch(url(path, o.query), { method: o.method ?? 'GET', headers, body, signal: o.signal });
 }
 
-/** Calls the API and returns `data`. Throws ApiError with the server's message. */
-export async function api<T = unknown>(path: string, o: Options = {}): Promise<T> {
+/** Sends the request, renewing the session once when it has run out. */
+async function request(path: string, o: Options): Promise<Response> {
   let res: Response;
   try {
     res = await send(path, o);
@@ -133,6 +133,11 @@ export async function api<T = unknown>(path: string, o: Options = {}): Promise<T
     if ((e as Error).name === 'AbortError' || e instanceof ApiError) throw e;
     throw new ApiError(0, 'Could not reach the server. Check your internet connection.');
   }
+  return res;
+}
+
+/** Reads the answer. Throws ApiError with the server's message. */
+async function unwrap<T>(res: Response): Promise<T> {
   let json: { success?: boolean; data?: T; message?: string } | null = null;
   try { json = await res.json(); } catch { /* empty or non-JSON body */ }
   if (!res.ok || json?.success === false) {
@@ -141,6 +146,22 @@ export async function api<T = unknown>(path: string, o: Options = {}): Promise<T
     throw new ApiError(res.status, json?.message || fallback);
   }
   return (json?.data ?? null) as T;
+}
+
+/** Calls the API and returns `data`. Throws ApiError with the server's message. */
+export const api = async <T = unknown,>(path: string, o: Options = {}): Promise<T> => unwrap<T>(await request(path, o));
+
+/** Downloads a file (the session is needed, so a plain link would not work) and saves it as `name`. */
+export async function download(path: string, name: string, query?: Query) {
+  const res = await request(path, { query });
+  if (!res.ok) await unwrap(res);
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(await res.blob());
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
 }
 
 export const get = <T,>(path: string, query?: Query, signal?: AbortSignal) => api<T>(path, { query, signal });

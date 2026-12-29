@@ -11,6 +11,7 @@ import { EmptyState, ErrorState } from '@/components/states';
 import { BranchesPanel, TeamPanel } from '@/components/team-panels';
 import { CompanyForm, companyErrors, companyFieldsOf, type CompanyFields } from '@/components/company-form';
 import { JobDetails, JobStatusBadge } from '@/components/job-bits';
+import { CompanyLogo, LogoPicker } from '@/components/company-logo';
 import { Icon } from '@/components/icons';
 import { useAction } from '@/app/queries';
 import { get, put } from '@/lib/api';
@@ -41,7 +42,7 @@ export default function CompanyDetail() {
       <Card className="mb-6 overflow-hidden">
         <div className="h-20 bg-gradient-to-r from-[#00524E] via-primary to-brand-cyan" />
         <div className="flex flex-col gap-4 px-6 pb-5 sm:flex-row sm:items-end">
-          <div className="-mt-10 flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl border-4 border-card bg-primary-soft text-primary shadow-card"><Icon name="Business" size={38} /></div>
+          <CompanyLogo src={c.logoUrl} size={80} className="-mt-10 rounded-2xl border-4 border-card shadow-card" />
           <div className="min-w-0 flex-1">
             <h1 className="flex flex-wrap items-center gap-2 text-2xl font-bold">{c.name}{c.verificationStatus === 'verified' && <Badge tone="positive"><Icon name="VerifiedUser" size={14} />Verified</Badge>}</h1>
             <p className="text-sm text-muted-foreground">{[c.industry, c.companySize && `${c.companySize} people`, c.city].filter(Boolean).join(' · ')}</p>
@@ -94,6 +95,7 @@ export default function CompanyDetail() {
       <Dialog open={editing} onOpenChange={setEditing} variant="side" dirty={changed(form, companyFieldsOf(c))} title="Edit company"
         footer={<><DialogCancel />
           <Button loading={save.isPending} disabled={Object.keys(companyErrors(form)).length > 0} onClick={() => save.mutate(form, { onSuccess: () => setEditing(false) })}>Save</Button></>}>
+        <div className="mb-6 border-b pb-6"><LogoPicker src={c.logoUrl} path={`${base}/logo`} refresh={refresh} /></div>
         <CompanyForm value={form} onChange={setForm} showErrors />
       </Dialog>
       <Dialog open={Boolean(job)} onOpenChange={(o) => !o && setJob(null)} variant="side" title={job?.title ?? ''} description={c.name}>

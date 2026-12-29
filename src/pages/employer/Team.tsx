@@ -18,7 +18,7 @@ export default function TeamPage() {
       <PageHeader title="Team" icon="Groups" description={mine.isOwner ? 'Add branch managers and recruiters. They log in with their own mobile number or email.' : 'People in your branch.'} />
       {err ? <Card><ErrorState error={err} onRetry={() => { team.refetch(); branches.refetch(); }} /></Card>
         : team.isLoading || branches.isLoading ? <Skeleton className="h-72 rounded-xl" />
-        : <div className="max-w-4xl"><TeamPanel base="/companies/me" team={team.data!} branches={(branches.data ?? []).filter((b) => mine.isOwner || b.id === mine.company?.myBranchId)} refresh={[['me']]} /></div>}
+        : <div className="max-w-4xl"><TeamPanel base="/companies/me" team={team.data!} branches={(branches.data ?? []).filter((b) => mine.isOwner || b.id === mine.company?.myBranchId)} refresh={[['me']]} onlyRecruiters={!mine.isOwner} /></div>}
     </>
   );
 }

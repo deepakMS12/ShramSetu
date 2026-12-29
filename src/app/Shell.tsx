@@ -12,6 +12,7 @@ import { PageSkeleton } from './PageSkeleton';
 import { get } from '@/lib/api';
 import type { AdminStats } from '@/lib/types';
 import { useVisibleNav } from './useVisibleNav';
+import { LanguageButton } from '@/components/language-switch';
 import { ModuleSearch } from './ModuleSearch';
 import { ProfilePrompt } from './ProfilePrompt';
 import { HUE } from '@/lib/palette';
@@ -107,8 +108,9 @@ export function Shell({ children }: { children: ReactNode }) {
 
       <header className="sticky top-0 z-20 flex h-16 items-center gap-3 border-b bg-card/85 px-4 backdrop-blur-md sm:px-6">
         <button onClick={() => setOpen(true)} className="-ml-1 rounded-full p-2 hover:bg-accent lg:hidden" aria-label="Open menu"><Icon name="Menu" /></button>
-        <div className="flex items-center gap-2 lg:hidden"><img src="/brand-art-96.png" alt="" width="32" height="32" className="rounded-lg border bg-white" /><span className="font-bold">Shram Setu</span></div>
+        <div className="flex items-center gap-2 lg:hidden"><img src="/brand-art-96.png" alt="" width="32" height="32" className="rounded-lg border bg-white" /><span className="hidden whitespace-nowrap font-bold min-[430px]:block">Shram Setu</span></div>
         <div className="flex flex-1 justify-end sm:justify-center"><ModuleSearch /></div>
+        <LanguageButton />
         <Menu label="Account" items={[
           { label: 'My profile', icon: 'ManageAccounts', onSelect: () => navigate('/profile') },
           { label: 'Sign out', icon: 'Logout', onSelect: () => setConfirmOut(true), danger: true }]}

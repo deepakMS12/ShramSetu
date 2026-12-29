@@ -16,7 +16,7 @@ export interface Job {
   company: { id: string; name: string; logoUrl: string | null; isVerified: boolean; industry?: string; about?: string };
   city: string; address: string; pincode: string;
   salaryMin: number | null; salaryMax: number | null; salaryPeriod: string; jobType: string;
-  experienceYears: number | null; skills: string[]; workingHours: string; description: string; benefits: string[];
+  experienceYears: number | null; experienceRange?: string | null; skills: string[]; workingHours: string; description: string; benefits: string[];
   openings: number; isUrgent: boolean; isFeatured: boolean; postedAt: number; applicantCount: number; status: JobStatus;
   branchId: string | null; branchName: string | null; categoryId: string | null; categoryName: string | null;
   rejectionReason?: string | null;
@@ -83,10 +83,26 @@ export interface Team { members: TeamMember[]; invites: TeamInvite[] }
 
 export type ApplicationStatus = 'applied' | 'under_review' | 'shortlisted' | 'interview_scheduled' | 'selected' | 'rejected' | 'withdrawn';
 
+/** Joining details sent to a selected worker, and the worker's answer. */
+export interface Offer {
+  id: string; joiningDate: string; contactName: string; contactPhone: string;
+  status: 'waiting' | 'interested' | 'not_interested'; sentAt: number; repliedAt: number | null;
+}
+
+export type JoiningStatus = Offer['status'] | 'not_sent';
+export interface Joining {
+  applicationId: string; workerId: string; workerName: string; workerPhone: string | null; jobTitle: string; companyName: string;
+  selectedAt: number; offer: Offer | null;
+}
+export interface JoiningPage { items: Joining[]; total: number; page: number; limit: number; counts: Record<JoiningStatus, number> }
+
 export interface Applicant {
   id: string; jobId: string; jobTitle: string; status: ApplicationStatus; appliedAt: number; updatedAt: number;
   coverNote: string | null; resumeUrl: string | null;
-  worker: { id: string; name: string; photoUrl: string | null; skills: string[]; experienceYears: number | null; city: string; isVerified: boolean };
+  worker: { id: string; name: string; photoUrl: string | null; skills: string[]; experienceYears: number | null; city: string; isVerified: boolean;
+    /** Missing or null until the employer may see them. */
+    phone?: string | null; email?: string | null };
+  offer?: Offer | null;
 }
 
 export interface CompanyStats {

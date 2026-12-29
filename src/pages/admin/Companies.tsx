@@ -12,6 +12,7 @@ import { SearchInput } from '@/components/search-input';
 import { DataTable, type Column } from '@/components/data-table';
 import { EmptyState, ErrorState } from '@/components/states';
 import { CompanyForm, companyErrors, companyFieldsOf, type CompanyFields } from '@/components/company-form';
+import { CompanyLogo } from '@/components/company-logo';
 import { Icon } from '@/components/icons';
 import { useAction } from '@/app/queries';
 import { get, post } from '@/lib/api';
@@ -58,7 +59,7 @@ export default function Companies() {
       key: 'name', header: 'Company', sort: (c) => c.name.toLowerCase(),
       cell: (c) => (
         <div className="flex items-center gap-3">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary"><Icon name="Business" /></span>
+          <CompanyLogo src={c.logoUrl} />
           <div className="min-w-0"><p className="font-semibold">{c.name}</p><p className="text-xs text-muted-foreground">{[c.industry, c.city].filter(Boolean).join(' · ')}</p></div>
         </div>
       ),

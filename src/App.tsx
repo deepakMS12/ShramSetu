@@ -25,6 +25,7 @@ const CompanyMaster = lazy(() => import('@/pages/admin/CompanyMaster'));
 const Categories = lazy(() => import('@/pages/admin/Categories'));
 const Broadcasts = lazy(() => import('@/pages/admin/Broadcasts'));
 const CrashReports = lazy(() => import('@/pages/admin/CrashReports'));
+const Joinings = lazy(() => import('@/pages/admin/Joinings'));
 const AppVersions = lazy(() => import('@/pages/admin/AppVersions'));
 
 const EmployerDashboard = lazy(() => import('@/pages/employer/Dashboard'));
@@ -46,6 +47,7 @@ function AdminRoutes() {
       <Route index element={<AdminDashboard />} />
       <Route path="jobs/review" element={<JobReview />} />
       <Route path="jobs" element={<AllJobs />} />
+      <Route path="joinings" element={<Joinings />} />
       <Route path="categories" element={<Categories />} />
       <Route path="workers" element={<Workers />} />
       <Route path="workers/upload" element={<UploadWorkers />} />

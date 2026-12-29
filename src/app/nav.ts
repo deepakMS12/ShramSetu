@@ -18,6 +18,7 @@ export const NAV: Record<'admin' | 'company', NavGroup[]> = {
       items: [
         { to: '/jobs/review', label: 'Jobs to review', icon: 'FactCheck', badge: 'pendingJobs', keywords: 'approve approval pending reject naukri kaam' },
         { to: '/jobs', label: 'All jobs', icon: 'Work', keywords: 'vacancy posts naukri kaam' },
+        { to: '/joinings', label: 'Joining replies', icon: 'Handshake', keywords: 'selected joining interested waiting reply hired' },
         { to: '/categories', label: 'Job categories', icon: 'Category', keywords: 'category trade skill type' },
       ],
     },

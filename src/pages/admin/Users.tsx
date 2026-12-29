@@ -15,6 +15,7 @@ import { DataTable, type Column } from '@/components/data-table';
 import { EmptyState, ErrorState } from '@/components/states';
 import { Icon } from '@/components/icons';
 import { useAction } from '@/app/queries';
+import { ExportButton } from '@/components/export-button';
 import { useList } from '@/app/useList';
 import { roleLabel } from '@/app/nav';
 import { get, patch } from '@/lib/api';
@@ -98,7 +99,8 @@ export default function Users() {
 
   return (
     <>
-      <PageHeader title="All users" icon="Groups" description="Everyone with a Shram Setu account. Block people who misuse the app." />
+      <PageHeader title="All users" icon="Groups" description="Everyone with a Shram Setu account. Block people who misuse the app."
+        actions={<ExportButton path="/admin/users/export" name="shram-setu-users" filters={{ role: role === 'all' ? undefined : role, q }} />} />
       <Card>
         <div className="flex flex-col gap-3 border-b p-4 lg:flex-row lg:items-center lg:justify-between">
           <Segmented label="Role" value={role} onChange={setRole}

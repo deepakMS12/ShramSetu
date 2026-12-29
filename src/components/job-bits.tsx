@@ -2,7 +2,8 @@ import { memo } from 'react';
 import { Badge, type Tone } from './ui/badge';
 import { Icon, type IconName } from './icons';
 import { ago, salary, titleCase, fullAddress } from '@/lib/format';
-import type { ApplicationStatus, Job, JobStatus } from '@/lib/types';
+import { experienceLabel } from '@/lib/experience';
+import type { ApplicationStatus, Job, JobStatus, JoiningStatus } from '@/lib/types';
 
 const JOB_STATUS: Record<JobStatus, { label: string; tone: Tone }> = {
   active: { label: 'Live', tone: 'positive' },
@@ -28,6 +29,15 @@ export const AppStatusBadge = ({ status }: { status: ApplicationStatus }) => {
   const s = APP_STATUS[status] ?? { label: titleCase(status), tone: 'neutral' as Tone };
   return <Badge tone={s.tone}>{s.label}</Badge>;
 };
+
+const JOINING: Record<JoiningStatus, { label: string; tone: Tone }> = {
+  waiting: { label: 'Waiting for reply', tone: 'warning' },
+  interested: { label: 'Interested', tone: 'positive' },
+  not_interested: { label: 'Not interested', tone: 'negative' },
+  not_sent: { label: 'Joining details not sent', tone: 'outline' },
+};
+/** The selected worker's answer to the joining details. */
+export const JoiningBadge = ({ status }: { status: JoiningStatus }) => <Badge tone={JOINING[status].tone} dot>{JOINING[status].label}</Badge>;
 
 function Fact({ icon, label, value }: { icon: IconName; label: string; value: React.ReactNode }) {
   return (
@@ -59,7 +69,7 @@ export const JobDetails = memo(function JobDetails({ job }: { job: Job }) {
         <Fact icon="LocationOn" label="Location" value={fullAddress(job)} />
         <Fact icon="Schedule" label="Working hours" value={job.workingHours} />
         <Fact icon="Groups" label="Openings" value={job.openings} />
-        <Fact icon="WorkHistory" label="Experience" value={job.experienceYears ? `${job.experienceYears}+ years` : 'Freshers welcome'} />
+        <Fact icon="WorkHistory" label="Experience" value={experienceLabel(job)} />
       </div>
       {job.skills?.length > 0 && (
         <div>

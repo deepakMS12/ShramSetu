@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Field } from '@/components/ui/field';
 import { Segmented } from '@/components/ui/tabs';
 import { Icon } from '@/components/icons';
+import { LanguageSwitch } from '@/components/language-switch';
 import { errorText } from '@/lib/api';
 
 type Mode = 'password' | 'code';
@@ -58,7 +59,8 @@ export default function Login() {
       </div>
 
       {/* Form side */}
-      <div className="flex items-center justify-center px-5 py-10 sm:px-10">
+      <div className="relative flex items-center justify-center px-5 pb-10 pt-20 sm:px-10">
+        <LanguageSwitch className="absolute right-5 top-5 sm:right-8 sm:top-6" />
         <div className="w-full max-w-sm animate-fade-in">
           <div className="mb-8 flex items-center gap-3 lg:hidden">
             <img src="/brand-art-96.png" alt="" width="52" height="52" className="rounded-xl" />

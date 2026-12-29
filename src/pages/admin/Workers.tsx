@@ -15,6 +15,7 @@ import { ChipPicker } from '@/components/chip-picker';
 import { DataTable, type Column } from '@/components/data-table';
 import { EmptyState, ErrorState } from '@/components/states';
 import { WorkerProfileView } from '@/components/worker-profile';
+import { ExportButton } from '@/components/export-button';
 import { useList } from '@/app/useList';
 import { get } from '@/lib/api';
 import { num } from '@/lib/format';
@@ -70,7 +71,8 @@ export default function Workers() {
     <>
       <PageHeader title="Workers" icon="Engineering"
         description={summary.data ? `${num(summary.data.total)} workers. Filter by skill and city to find the right people.` : 'Find workers by skill and city.'}
-        actions={<Button asChild><Link to="/workers/upload"><Icon name="CloudUpload" size={18} />Upload from Excel</Link></Button>} />
+        actions={<><ExportButton path="/admin/workers/export" name="shram-setu-workers" filters={{ skills, cities, verified, source, q }} />
+          <Button asChild><Link to="/workers/upload"><Icon name="CloudUpload" size={18} />Upload from Excel</Link></Button></>} />
 
       <Card className="mb-5">
         <CardBody className="space-y-4 pt-5">

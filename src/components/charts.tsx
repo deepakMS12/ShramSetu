@@ -1,5 +1,6 @@
 // Small charts drawn with plain SVG and CSS: no chart library, so pages stay light.
 import { memo } from 'react';
+import { t } from '@/i18n';
 import { count, num } from '@/lib/format';
 import { HUE, cycleHue } from '@/lib/palette';
 import { cn } from '@/lib/utils';
@@ -9,7 +10,7 @@ export const Bars = memo(function Bars({ data, height = 160, className }: { data
   const max = Math.max(1, ...data.map((d) => d.value));
   return (
     <div className={cn('flex items-end gap-2 sm:gap-3', className)} style={{ height }} role="img"
-      aria-label={data.map((d) => `${d.label}: ${d.value}`).join(', ')}>
+      aria-label={data.map((d) => `${t(d.label)}: ${d.value}`).join(', ')}>
       {data.map((d, i) => {
         const h = Math.max(4, (d.value / max) * (height - 40));
         const last = i === data.length - 1;
@@ -65,7 +66,7 @@ export const Donut = memo(function Donut({ parts, size = 132, label }: { parts: 
   let offset = 0;
   return (
     <div className="flex items-center gap-5">
-      <svg width={size} height={size} viewBox="0 0 100 100" role="img" aria-label={parts.map((p) => `${p.name}: ${p.value}`).join(', ')}>
+      <svg width={size} height={size} viewBox="0 0 100 100" role="img" aria-label={parts.map((p) => `${t(p.name)}: ${p.value}`).join(', ')}>
         <circle cx="50" cy="50" r={r} fill="none" stroke="hsl(var(--muted))" strokeWidth="12" />
         {total > 0 && parts.map((p) => {
           const len = (p.value / total) * c;
