@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { PageHeader } from '@/components/page';
 import { Card } from '@/components/ui/card';
@@ -17,9 +18,9 @@ import { del, get, patch } from '@/lib/api';
 import { ago, num, salary } from '@/lib/format';
 import type { Job } from '@/lib/types';
 
-type Filter = 'active' | 'pending' | 'closed' | 'rejected' | 'all';
+type Filter = 'active' | 'closed' | 'rejected' | 'all';
 const FILTERS: { value: Filter; label: string }[] = [
-  { value: 'active', label: 'Live' }, { value: 'pending', label: 'In review' }, { value: 'closed', label: 'Closed' },
+  { value: 'active', label: 'Live' }, { value: 'closed', label: 'Closed' },
   { value: 'rejected', label: 'Rejected' }, { value: 'all', label: 'All' },
 ];
 const REFRESH = [['admin', 'jobs'], ['admin', 'stats']];
@@ -33,6 +34,15 @@ export default function AllJobs() {
     queryKey: ['admin', 'jobs', 'list', status, q], queryFn: ({ signal }) => get<Job[]>('/admin/jobs', { status, q }, signal),
     placeholderData: keepPreviousData,
   });
+
+  // The dashboard links to one job: open it once the list is here.
+  const [params, setParams] = useSearchParams();
+  const wanted = params.get('job');
+  useEffect(() => {
+    if (!wanted || !list.data) return;
+    setOpen(list.data.find((j) => j.id === wanted) ?? null);
+    setParams({}, { replace: true });
+  }, [wanted, list.data, setParams]);
 
   const setJobStatus = useAction((v: { job: Job; status: 'active' | 'closed' }) => patch(`/admin/jobs/${v.job.id}/status`, { status: v.status }), {
     success: (_r, v) => (v.status === 'active' ? `"${v.job.title}" is live again.` : `"${v.job.title}" was closed.`), invalidate: REFRESH,
@@ -68,7 +78,7 @@ export default function AllJobs() {
   const c = confirm;
   return (
     <>
-      <PageHeader title="All jobs" icon="Work" description="Search every job on Shram Setu. Close, reopen or remove jobs." />
+      <PageHeader title="All jobs" icon="Work" description="Jobs are live as soon as an employer posts them. Close or remove the ones that break the rules." />
       <Card>
         <div className="flex flex-col gap-3 border-b p-4 lg:flex-row lg:items-center lg:justify-between">
           <Segmented label="Job status" items={FILTERS} value={status} onChange={setStatus} />

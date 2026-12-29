@@ -92,7 +92,7 @@ export default function JobForm() {
   };
 
   const save = useAction((body: object) => (id ? put<Job>(`/companies/me/jobs/${id}`, body) : post<Job>('/companies/me/jobs', body)), {
-    success: id ? 'Changes sent for a quick check. The job is back live once approved.' : 'Job sent for a quick check. It goes live once approved.',
+    success: id ? 'Changes saved.' : 'Your job is live. Workers can see it now.',
     invalidate: [['me']],
   });
 
@@ -117,7 +117,7 @@ export default function JobForm() {
   return (
     <>
       <Link to="/jobs" className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground"><Icon name="ChevronLeft" size={18} />My jobs</Link>
-      <PageHeader title={id ? 'Edit job' : 'Post a job'} icon={id ? 'Edit' : 'PostAdd'} description="Clear details get more of the right applicants. Our team checks every job before it goes live." />
+      <PageHeader title={id ? 'Edit job' : 'Post a job'} icon={id ? 'Edit' : 'PostAdd'} description="Clear details get more of the right applicants. Your job is live as soon as you post it." />
       <div className="grid gap-6 xl:grid-cols-[1fr_340px]">
         <div className="space-y-6">
           <Section title="The job">
@@ -205,7 +205,7 @@ export default function JobForm() {
               <p className="flex items-center gap-2"><Icon name="LocationOn" size={18} className="text-primary" />{form.city || 'City'}</p>
               <p className="flex items-center gap-2"><Icon name="Groups" size={18} className="text-primary" />{count(Number(form.openings) || 1, 'opening')}</p>
               {form.isUrgent && <p className="flex items-center gap-2 font-medium text-negative"><Icon name="LocalFireDepartment" size={18} />Urgent</p>}
-              <Button size="lg" className="mt-3 w-full" icon="Send" loading={save.isPending} onClick={submit}>{id ? 'Save changes' : 'Send for review'}</Button>
+              <Button size="lg" className="mt-3 w-full" icon="Send" loading={save.isPending} onClick={submit}>{id ? 'Save changes' : 'Post job'}</Button>
               {tried && Object.keys(err).length > 0 && <p className="text-center text-xs text-negative">Fix the {Object.keys(err).length} highlighted field{Object.keys(err).length > 1 ? 's' : ''}.</p>}
             </CardBody>
           </Card>

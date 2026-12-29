@@ -50,7 +50,7 @@ export default function Login() {
           <h1 className="text-4xl font-bold leading-tight">Hire faster.<br />Manage every job in one place.</h1>
           <p className="mt-4 text-lg text-white/85">The panel for Shram Setu admins and employers: review jobs, find workers, and track applicants.</p>
           <ul className="mt-8 space-y-3 text-white/90">
-            {['Approve jobs and verify IDs', 'Post jobs and shortlist applicants', 'Manage branches and your team'].map((t) => (
+            {['See new jobs and verify IDs', 'Post jobs and shortlist applicants', 'Manage branches and your team'].map((t) => (
               <li key={t} className="flex items-center gap-3"><Icon name="TaskAlt" size={22} className="text-brand-bright" />{t}</li>
             ))}
           </ul>

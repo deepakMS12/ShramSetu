@@ -22,7 +22,7 @@ export default function AdminDashboard() {
   const stats = useQuery({ queryKey: ['admin', 'stats'], queryFn: () => get<AdminStats>('/admin/stats'), refetchInterval: 60_000 });
   const reports = useQuery({ queryKey: ['admin', 'reports'], queryFn: () => get<{ label: string; value: number }[]>('/admin/reports') });
   const summary = useQuery({ queryKey: ['admin', 'workers', 'summary'], queryFn: () => get<{ total: number; skills: NameCount[]; cities: NameCount[] }>('/admin/workers/summary') });
-  const pending = useQuery({ queryKey: ['admin', 'jobs', 'pending'], queryFn: () => get<Job[]>('/admin/jobs/pending') });
+  const latest = useQuery({ queryKey: ['admin', 'jobs', 'list', 'active', ''], queryFn: ({ signal }) => get<Job[]>('/admin/jobs', { status: 'active', q: '' }, signal), refetchInterval: 60_000 });
   const s = stats.data;
 
   return (
@@ -34,8 +34,7 @@ export default function AdminDashboard() {
         <>
           {/* Things that need someone to act */}
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <StatCard label="Jobs to review" value={s?.pendingJobApprovals} icon="FactCheck" tone="orange" alert={Boolean(s?.pendingJobApprovals)} loading={stats.isLoading}
-              to="/jobs/review" hint={s?.pendingJobApprovals ? 'Waiting for approval' : 'All caught up'} />
+            <StatCard label="New jobs today" value={s?.jobsToday} icon="PostAdd" tone="orange" loading={stats.isLoading} to="/jobs" hint="Since midnight (IST)" />
             <StatCard label="ID checks waiting" value={s?.pendingVerifications} icon="VerifiedUser" tone="indigo" alert={Boolean(s?.pendingVerifications)} loading={stats.isLoading}
               to="/verifications" hint="Workers and employers" />
             <StatCard label="Open complaints" value={s?.openComplaints} icon="ReportProblem" tone="rose" alert={Boolean(s?.openComplaints)} loading={stats.isLoading}
@@ -52,22 +51,22 @@ export default function AdminDashboard() {
       )}
 
       <div className="mt-6 grid gap-6 xl:grid-cols-3">
-        {/* Waiting for review */}
+        {/* Newest jobs */}
         <Card className="xl:col-span-2">
           <CardHeader>
-            <div><CardTitle>Waiting for review</CardTitle><CardDescription>New jobs go live only after approval.</CardDescription></div>
-            <Button asChild variant="ghost" size="sm"><Link to="/jobs/review">See all<Icon name="ChevronRight" size={16} /></Link></Button>
+            <div><CardTitle>Newest jobs</CardTitle><CardDescription>You also get an email every night at 9 PM with new jobs and joining replies.</CardDescription></div>
+            <Button asChild variant="ghost" size="sm"><Link to="/jobs">See all<Icon name="ChevronRight" size={16} /></Link></Button>
           </CardHeader>
           <CardBody className="px-2 pb-2">
-            {pending.isLoading ? (
+            {latest.isLoading ? (
               <div className="space-y-2 p-3">{Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-14" />)}</div>
-            ) : pending.isError ? <ErrorState error={pending.error} onRetry={() => pending.refetch()} />
-              : !pending.data?.length ? <EmptyState icon="TaskAlt" title="Nothing to review" text="New jobs from employers will show up here." />
+            ) : latest.isError ? <ErrorState error={latest.error} onRetry={() => latest.refetch()} />
+              : !latest.data?.length ? <EmptyState icon="TaskAlt" title="No jobs yet" text="New jobs from employers will show up here." />
               : (
                 <ul className="divide-y">
-                  {pending.data.slice(0, 5).map((j) => (
+                  {latest.data.slice(0, 5).map((j) => (
                     <li key={j.id}>
-                      <Link to={`/jobs/review?job=${j.id}`} className="flex items-center gap-3 rounded-lg px-3 py-3 hover:bg-accent/60">
+                      <Link to={`/jobs?job=${j.id}`} className="flex items-center gap-3 rounded-lg px-3 py-3 hover:bg-accent/60">
                         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-orange-50 text-orange-600"><Icon name="Work" /></span>
                         <div className="min-w-0 flex-1">
                           <p className="truncate font-medium">{j.title}</p>

@@ -34,19 +34,12 @@ export default function EmployerDashboard() {
     const d = new Date(); d.setDate(d.getDate() - (6 - i));
     return { label: i === 6 ? 'Today' : DAY[d.getDay()], value: Number(v) };
   });
-  const pending = jobs.data?.filter((j) => j.status === 'pending').length ?? 0;
 
   return (
     <>
       <PageHeader title={`Namaste, ${(user?.name || 'there').split(' ')[0]}`}
         description={mine.company ? <>{mine.company.name}{mine.company.myBranchName ? ` · ${mine.company.myBranchName}` : ''}</> : 'Loading your company…'}
         actions={<Button asChild><Link to="/jobs/new"><Icon name="PostAdd" size={18} />Post a job</Link></Button>} />
-
-      {pending > 0 && (
-        <div className="mb-5 flex items-center gap-3 rounded-xl border border-warning/30 bg-warning-soft px-4 py-3 text-sm text-warning">
-          <Icon name="HourglassTop" size={20} /><span className="flex-1"><b>{pending} job{pending > 1 ? 's are' : ' is'} in review.</b> Our team checks new jobs before they go live, usually within a day.</span>
-        </div>
-      )}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Live jobs" value={s?.activeJobs} icon="Work" tone="emerald" loading={!s} to="/jobs" />

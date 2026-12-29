@@ -38,7 +38,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
     enabled: role === 'admin', refetchInterval: 60_000,
   });
   const badge = (b: NavItem['badge']) =>
-    !b || !stats ? 0 : b === 'pendingJobs' ? stats.pendingJobApprovals : b === 'pendingVerifications' ? stats.pendingVerifications : stats.openComplaints;
+    !b || !stats ? 0 : b === 'pendingVerifications' ? stats.pendingVerifications : stats.openComplaints;
 
   return (
     <nav aria-label="Main" className="scrollbar-thin min-h-0 flex-1 space-y-5 overflow-y-auto px-3 pb-6 pt-2">

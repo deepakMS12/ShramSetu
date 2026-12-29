@@ -7,7 +7,6 @@ import type { ApplicationStatus, Job, JobStatus, JoiningStatus } from '@/lib/typ
 
 const JOB_STATUS: Record<JobStatus, { label: string; tone: Tone }> = {
   active: { label: 'Live', tone: 'positive' },
-  pending: { label: 'In review', tone: 'warning' },
   closed: { label: 'Closed', tone: 'neutral' },
   rejected: { label: 'Rejected', tone: 'negative' },
 };
@@ -48,7 +47,7 @@ function Fact({ icon, label, value }: { icon: IconName; label: string; value: Re
   );
 }
 
-/** Everything about a job, for review and detail panels. */
+/** Everything about a job, for detail panels. */
 export const JobDetails = memo(function JobDetails({ job }: { job: Job }) {
   return (
     <div className="space-y-6">

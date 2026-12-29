@@ -9,7 +9,8 @@ export interface User {
 
 export interface Session { accessToken: string; refreshToken: string; user: User }
 
-export type JobStatus = 'active' | 'pending' | 'closed' | 'rejected';
+/** rejected: only jobs from the time when admins approved jobs. */
+export type JobStatus = 'active' | 'closed' | 'rejected';
 
 export interface Job {
   id: string; title: string;
@@ -18,12 +19,14 @@ export interface Job {
   salaryMin: number | null; salaryMax: number | null; salaryPeriod: string; jobType: string;
   experienceYears: number | null; experienceRange?: string | null; skills: string[]; workingHours: string; description: string; benefits: string[];
   openings: number; isUrgent: boolean; isFeatured: boolean; postedAt: number; applicantCount: number; status: JobStatus;
+  /** Closed by an admin: the employer cannot reopen it. */
+  closedByAdmin?: boolean;
   branchId: string | null; branchName: string | null; categoryId: string | null; categoryName: string | null;
   rejectionReason?: string | null;
 }
 
 export interface AdminStats {
-  totalUsers: number; workers: number; companies: number; activeJobs: number; pendingJobApprovals: number;
+  totalUsers: number; workers: number; companies: number; activeJobs: number; jobsToday: number;
   pendingVerifications: number; openComplaints: number; applicationsToday: number;
 }
 

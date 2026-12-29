@@ -12,7 +12,6 @@ import { Link } from 'react-router-dom';
 const Login = lazy(() => import('@/pages/Login'));
 const Profile = lazy(() => import('@/pages/Profile'));
 const AdminDashboard = lazy(() => import('@/pages/admin/Dashboard'));
-const JobReview = lazy(() => import('@/pages/admin/JobReview'));
 const AllJobs = lazy(() => import('@/pages/admin/AllJobs'));
 const Workers = lazy(() => import('@/pages/admin/Workers'));
 const UploadWorkers = lazy(() => import('@/pages/admin/UploadWorkers'));
@@ -45,7 +44,7 @@ function AdminRoutes() {
   return (
     <Routes>
       <Route index element={<AdminDashboard />} />
-      <Route path="jobs/review" element={<JobReview />} />
+      <Route path="jobs/review" element={<Navigate to="/jobs" replace />} />
       <Route path="jobs" element={<AllJobs />} />
       <Route path="joinings" element={<Joinings />} />
       <Route path="categories" element={<Categories />} />

@@ -27,6 +27,8 @@ export default function MyJobs() {
   const [closing, setClosing] = useState<Job | null>(null);
   const close = useAction((j: Job) => patch(`/companies/me/jobs/${j.id}/close`), { success: (_r, j) => `"${j.title}" is closed. Workers no longer see it.`, invalidate: [['me']] });
 
+  const reopen = useAction((j: Job) => patch(`/companies/me/jobs/${j.id}/reopen`), { success: (_r, j) => `"${j.title}" is live again.`, invalidate: [['me']] });
+
   const count = (s: JobStatus) => data?.filter((j) => j.status === s).length ?? 0;
   const rows = useMemo(() => data?.filter((j) => (filter === 'all' || j.status === filter) && (!q || `${j.title} ${j.city} ${j.branchName ?? ''}`.toLowerCase().includes(q.toLowerCase()))), [data, filter, q]);
   const columns = useMemo<Column<Job>[]>(() => [
@@ -41,13 +43,13 @@ export default function MyJobs() {
 
   return (
     <>
-      <PageHeader title="My jobs" icon="Work" description="Edit a job to change it; changes go to our team for a quick check."
+      <PageHeader title="My jobs" icon="Work" description="Edit a job to change it. Workers see the changes at once."
         actions={<Button asChild><Link to="/jobs/new"><Icon name="PostAdd" size={18} />Post a job</Link></Button>} />
       <Card>
         <div className="flex flex-col gap-3 border-b p-4 lg:flex-row lg:items-center lg:justify-between">
           <Segmented label="Status" value={filter} onChange={setFilter} items={[
             { value: 'all', label: 'All', count: data?.length }, { value: 'active', label: 'Live', count: count('active') },
-            { value: 'pending', label: 'In review', count: count('pending') }, { value: 'closed', label: 'Closed' }, { value: 'rejected', label: 'Rejected', count: count('rejected') || undefined },
+            { value: 'closed', label: 'Closed', count: count('closed') || undefined }, { value: 'rejected', label: 'Rejected', count: count('rejected') || undefined },
           ]} />
           <SearchInput value={q} onChange={setQ} placeholder="Search your jobs" className="lg:w-72" />
         </div>
@@ -60,6 +62,7 @@ export default function MyJobs() {
               { label: 'Edit', icon: 'Edit', onSelect: () => nav(`/jobs/${j.id}/edit`) },
               { label: 'Post a similar job', icon: 'ContentCopy', onSelect: () => nav(`/jobs/new?copy=${j.id}`) },
               { label: 'Close job', icon: 'WorkOff', danger: true, onSelect: () => setClosing(j), hidden: j.status === 'closed' },
+              { label: 'Reopen job', icon: 'Undo', onSelect: () => reopen.mutate(j), hidden: j.status !== 'closed' || j.closedByAdmin },
             ]} />} />
         )}
       </Card>
@@ -67,13 +70,15 @@ export default function MyJobs() {
       <Dialog open={Boolean(open)} onOpenChange={(o) => !o && setOpen(null)} variant="side" title={open?.title ?? ''} description={open?.branchName ?? undefined}
         footer={open && <>
           {open.status !== 'closed' && <Button variant="danger-ghost" icon="WorkOff" onClick={() => setClosing(open)}>Close</Button>}
+          {open.status === 'closed' && !open.closedByAdmin && <Button variant="tonal" icon="Undo" loading={reopen.isPending} onClick={() => reopen.mutate(open, { onSuccess: () => setOpen(null) })}>Reopen job</Button>}
           <Button variant="outline" icon="Edit" onClick={() => nav(`/jobs/${open.id}/edit`)}>Edit</Button>
           <Button icon="HowToReg" onClick={() => nav(`/applicants?job=${open.id}`)}>Applicants ({open.applicantCount})</Button>
         </>}>
+        {open?.closedByAdmin && <p className="mb-4 rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning">Shram Setu closed this job. Contact support to open it again.</p>}
         {open && <JobDetails job={open} />}
       </Dialog>
       <Confirm open={Boolean(closing)} onOpenChange={(o) => !o && setClosing(null)} tone="danger" icon="WorkOff" title={`Close "${closing?.title}"?`}
-        body="Workers will not see it and cannot apply. People who already applied stay in your list." confirmLabel="Close job"
+        body="Workers will not see it and cannot apply. People who already applied stay in your list. You can reopen it any time." confirmLabel="Close job"
         onConfirm={() => closing && close.mutateAsync(closing).then(() => setOpen(null))} />
     </>
   );

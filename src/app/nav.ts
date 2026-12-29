@@ -3,7 +3,7 @@ import type { Hue } from '@/lib/palette';
 import type { Role } from '@/lib/types';
 
 export interface NavItem {
-  to: string; label: string; icon: IconName; badge?: 'pendingJobs' | 'pendingVerifications' | 'openComplaints';
+  to: string; label: string; icon: IconName; badge?: 'pendingVerifications' | 'openComplaints';
   /** Other words people may type in the header search (English and Hindi). */
   keywords?: string;
 }
@@ -16,8 +16,7 @@ export const NAV: Record<'admin' | 'company', NavGroup[]> = {
     {
       title: 'Jobs', hue: 'orange',
       items: [
-        { to: '/jobs/review', label: 'Jobs to review', icon: 'FactCheck', badge: 'pendingJobs', keywords: 'approve approval pending reject naukri kaam' },
-        { to: '/jobs', label: 'All jobs', icon: 'Work', keywords: 'vacancy posts naukri kaam' },
+        { to: '/jobs', label: 'All jobs', icon: 'Work', keywords: 'vacancy posts new today close remove naukri kaam' },
         { to: '/joinings', label: 'Joining replies', icon: 'Handshake', keywords: 'selected joining interested waiting reply hired' },
         { to: '/categories', label: 'Job categories', icon: 'Category', keywords: 'category trade skill type' },
       ],
